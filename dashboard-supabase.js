@@ -2184,12 +2184,11 @@ async function openEditLead(id) {
   const disputeBtn   = document.getElementById("openDisputeFromLead");
   const callLogSec   = document.getElementById("pplCallLogSection");
   if (disputeBtn) disputeBtn.classList.toggle("hidden", !isPpl);
-  if (callLogSec)  callLogSec.classList.toggle("hidden", !isPpl);
-
-  if (isPpl) {
-    loadPplCallLog(l.id);
-    loadPplEligibility(l.id);
-  }
+  // The call log is on every lead: the build guarantee counts logged call
+  // attempts, and PPL disputes use them too. Disputes stay PPL-only.
+  if (callLogSec)  callLogSec.classList.remove("hidden");
+  loadPplCallLog(l.id);
+  if (isPpl) loadPplEligibility(l.id);
 
   openModal("leadModal");
 }
@@ -2571,6 +2570,7 @@ async function loadPplCallLog(leadId) {
     connected:          "Connected",
     wrong_number:       "Wrong Number",
     callback_requested: "Callback Requested",
+    not_interested:     "Not Interested",
   };
   const outcomeColour = {
     no_answer:          "#9e9e9e",
@@ -2578,6 +2578,7 @@ async function loadPplCallLog(leadId) {
     connected:          "#43a047",
     wrong_number:       "#e53935",
     callback_requested: "#fb8c00",
+    not_interested:     "#8d6e63",
   };
 
   listEl.innerHTML = data.map((a) => {
@@ -2645,7 +2646,7 @@ async function saveCallAttempt() {
 
   // Refresh call log and eligibility in background
   loadPplCallLog(_currentDisputeLeadId);
-  loadPplEligibility(_currentDisputeLeadId);
+  if (_pplEligibility) loadPplEligibility(_currentDisputeLeadId);
 }
 
 // Render eligibility into the dispute modal step 1 before the user picks a reason
