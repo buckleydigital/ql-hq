@@ -291,6 +291,7 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
             <option value="90">Last 90 days</option>
           </select>
           <button class="btn btn-sm" id="refreshHealthBtn" type="button">Refresh</button>
+          <button class="btn btn-sm" id="dismissAllHealthBtn" type="button" style="display:none">Dismiss all</button>
         </div>
       </div>
       <div class="panel-b">
@@ -2825,6 +2826,8 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
       var res = await sb.rpc('admin_failures', { p_days: days });
       if (res.error) throw res.error;
       var items = res.data || [];
+      healthKeys = items.map(function (i) { return i.key; }).filter(Boolean);
+      document.getElementById('dismissAllHealthBtn').style.display = healthKeys.length ? '' : 'none';
       var errors = items.filter(function (i) { return i.severity === 'error'; }).length;
       var warnings = items.length - errors;
       label.textContent = !items.length ? 'All clear'
@@ -2848,17 +2851,43 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
             (i.detail ? '<div style="font-size:11px;color:var(--muted);margin-top:3px;max-width:520px;word-break:break-word">' + escapeHtml(i.detail) + '</div>' : '') + '</td>' +
           '<td style="' + td + '">' + escapeHtml(i.company || '-') + '</td>' +
           '<td style="' + td + ';white-space:nowrap;font-size:12px">' + (i.at ? escapeHtml(new Date(i.at).toLocaleString()) : '-') + '</td>' +
+          '<td style="' + td + ';text-align:right">' + (i.key
+            ? '<button class="btn btn-sm" type="button" data-health-dismiss="' + escapeHtml(i.key) + '" title="Hide until it fails again">Dismiss</button>'
+            : '') + '</td>' +
           '</tr>';
       }).join('');
       wrap.innerHTML = '<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:13px">' +
         '<thead><tr style="text-align:left;color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.04em">' +
         '<th style="' + th + '"></th><th style="' + th + '">Area</th><th style="' + th + '">What</th><th style="' + th + '">Client</th>' +
-        '<th style="' + th + '">Last</th></tr></thead><tbody>' + body + '</tbody></table></div>';
+        '<th style="' + th + '">Last</th><th style="' + th + '"></th></tr></thead><tbody>' + body + '</tbody></table></div>';
     } catch (err) {
       label.textContent = 'Failed to load';
       wrap.innerHTML = '<div class="notice" style="color:#b91c1c">Failed to load: ' + escapeHtml(err.message) + '</div>';
     }
   }
+
+  // Dismiss hides an item until it fails again (admin_failures_dismiss).
+  var healthKeys = [];
+  async function dismissHealth(keys, btn) {
+    if (!keys.length) return;
+    if (btn) btn.disabled = true;
+    var res = await sb.rpc('admin_failures_dismiss', { p_keys: keys });
+    if (res.error) {
+      if (btn) btn.disabled = false;
+      alert('Could not dismiss: ' + res.error.message);
+      return;
+    }
+    loadSystemHealth();
+  }
+  document.getElementById('healthTable').addEventListener('click', function (e) {
+    var btn = e.target.closest('[data-health-dismiss]');
+    if (btn) dismissHealth([btn.getAttribute('data-health-dismiss')], btn);
+  });
+  document.getElementById('dismissAllHealthBtn').addEventListener('click', function () {
+    if (!healthKeys.length) return;
+    if (!confirm('Dismiss all ' + healthKeys.length + ' items? Each comes back if it fails again.')) return;
+    dismissHealth(healthKeys.slice(), this);
+  });
 
   document.getElementById('refreshHealthBtn').addEventListener('click', loadSystemHealth);
   document.getElementById('healthDaysFilter').addEventListener('change', loadSystemHealth);
