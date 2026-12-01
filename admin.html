@@ -4928,7 +4928,16 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
       : '';
     var statusClass = { active: 'badge-approved', completed: 'badge-approved', cancelled: 'badge-rejected', pending: 'badge-pending' }[o.status] || 'badge-pending';
     var statusLabel = (o.status || 'pending').charAt(0).toUpperCase() + (o.status || 'pending').slice(1);
-    var total = o.total_amount ? '$' + Number(o.total_amount).toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '';
+    var money = function (n) { return '$' + Number(n).toLocaleString('en-AU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+    // Pay as you go: quantity is the weekly cap and total_amount only the cap's
+    // value; at checkout the client paid for one lead, then each lead is charged.
+    var payg = o.billing_mode === 'payg';
+    var total = payg
+      ? (o.price_per_lead ? money(o.price_per_lead) : '')
+      : (o.total_amount ? money(o.total_amount) : '');
+    var under = payg
+      ? '1 lead paid at checkout<br>then up to ' + (o.quantity || 0) + ' a week &times; $' + (o.price_per_lead || 0) + '/lead'
+      : (o.quantity || 0) + ' leads &times; $' + (o.price_per_lead || 0) + '/lead';
 
     var row = document.createElement('div');
     row.className = 'dispute-row';
@@ -4940,12 +4949,13 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
           '<div class="dispute-badges">' +
             '<span class="badge-reason">' + escapeHtml(niche) + '</span>' +
             '<span class="badge-status ' + statusClass + '">' + escapeHtml(statusLabel) + '</span>' +
+            (payg ? '<span class="badge-reason">Pay as you go</span>' : '') +
           '</div>' +
           '<div style="font-size:12px;color:var(--muted);margin-top:4px">' + escapeHtml(locDesc) + '</div>' +
         '</div>' +
         '<div style="text-align:right;flex-shrink:0">' +
           '<div style="font-size:18px;font-weight:600">' + escapeHtml(total) + '</div>' +
-          '<div style="font-size:11px;color:var(--muted)">' + (o.quantity || 0) + ' leads &times; $' + (o.price_per_lead || 0) + '/lead</div>' +
+          '<div style="font-size:11px;color:var(--muted)">' + under + '</div>' +
         '</div>' +
       '</div>';
     return row;
