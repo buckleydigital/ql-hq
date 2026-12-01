@@ -147,6 +147,8 @@ h1{font-size:18px;font-weight:500}
 
 /* ── Collapsible panels ──────────────────────────────────────────── */
 .panel-b.collapsed{display:none}
+/* Closed card: no divider under the header (it showed as a straight line past the rounded corners). */
+.card.is-collapsed > .panel-h{border-bottom-color:transparent}
 .panel-chevron{background:none;border:none;cursor:pointer;padding:4px 6px;color:var(--muted);border-radius:6px;transition:color .15s;flex-shrink:0;display:flex;align-items:center;margin-left:8px}
 .panel-chevron:hover{color:var(--text,var(--ink))}
 .panel-chevron svg{transition:transform .2s;display:block}
@@ -5376,6 +5378,7 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
 
       // Start collapsed
       body.classList.add('collapsed');
+      card.classList.add('is-collapsed');
 
       // Chevron button
       var chevron = document.createElement('button');
@@ -5399,6 +5402,7 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
     var body    = card.querySelector('.panel-b');
     var chevron = card.querySelector('.panel-chevron');
     var nowCollapsed = body.classList.toggle('collapsed');
+    card.classList.toggle('is-collapsed', nowCollapsed);
     if (chevron) chevron.classList.toggle('open', !nowCollapsed);
   }
 
