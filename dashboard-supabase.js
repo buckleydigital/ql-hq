@@ -219,6 +219,7 @@ async function edgeFn(fnName, body) {
 let sb;
 let currentUser      = null;
 let currentCompanyId = null;
+let _hotLeadAlertsSupported = false; // sms_agent_config.hot_lead_alerts exists and this is a managed account
 let currentCompanyPlan = null;  // companies.plan - 'ppl' unlocks Buy Leads
 let currentConvId    = null;
 let currentLeadId    = null;
@@ -4526,6 +4527,12 @@ async function loadAiSettings() {
       setCheckboxValue("aiQuoteDraftingEnabled", data.quote_drafting_enabled);
       setCheckboxValue("aiLeadScoringEnabled", data.lead_scoring_enabled);
       setCheckboxValue("aiAutoSendWelcome", data.auto_send_welcome);
+      // Hot-lead alerts: managed accounts only, on by default. Only shown (and
+      // saved) once the backend has the column.
+      _hotLeadAlertsSupported = currentCompanyPlan === "managed" && "hot_lead_alerts" in data;
+      const hlField = document.getElementById("aiHotLeadAlertsField");
+      if (hlField) hlField.style.display = _hotLeadAlertsSupported ? "" : "none";
+      if (_hotLeadAlertsSupported) setCheckboxValue("aiHotLeadAlerts", data.hot_lead_alerts !== false);
       
       // Call-back settings
       setInputValue("aiAgentName", data.agent_name);
@@ -4912,6 +4919,9 @@ async function handleAiSettingsSave(e) {
     quote_pricing_config:   collectPricingConfig(),
     system_prompt:          document.getElementById("aiSystemPrompt")?.value || null,
   };
+  if (_hotLeadAlertsSupported) {
+    payload.hot_lead_alerts = document.getElementById("aiHotLeadAlerts")?.checked ?? true;
+  }
   
   try {
     const { error } = await sb

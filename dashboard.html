@@ -1479,10 +1479,18 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
                       </label>
                       <span class="field-hint">When enabled, this message is automatically sent via SMS as soon as a new lead with a phone number is created (via dashboard, API, or integrations).</span>
                     </div>
+                    <!-- Managed accounts only; shown by loadAiSettings once the backend supports it -->
+                    <div class="field settings-full" id="aiHotLeadAlertsField" style="display:none">
+                      <label class="toggle-item">
+                        <input id="aiHotLeadAlerts" type="checkbox" checked>
+                        <span class="toggle-label">Hot-lead alerts when a lead replies</span>
+                      </label>
+                      <span class="field-hint">When a lead replies to your welcome message, everyone who gets new-lead notifications is sent an SMS and email to call them now, with a one-tap link to record that you've called.</span>
+                    </div>
                     <div class="field settings-full">
                       <label for="aiWelcomeMessage">Welcome Message</label>
                       <textarea id="aiWelcomeMessage" rows="2" placeholder="Hi {{first_name}}, thanks for reaching out!">Hi {{first_name}}, thanks for reaching out!</textarea>
-                      <span class="field-hint">Use {{first_name}} to insert the lead's name. This is the first message leads receive from your AI SMS number.</span>
+                      <span class="field-hint">Use {{first_name}}, {{business_name}}, {{agent_name}}, {{service}} or {{postcode}} to fill in the lead's details. This is the first message leads receive from your AI SMS number.</span>
                     </div>
                   </div>
                 </div>
