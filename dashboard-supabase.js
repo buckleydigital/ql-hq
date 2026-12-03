@@ -8429,7 +8429,7 @@ async function loadPaygPanel() {
         <div style="display:flex;gap:8px;flex-shrink:0">
           <button class="btn2" type="button" style="font-size:12px;padding:6px 12px" onclick="paygSetCap('${o.id}', ${o.weekly_cap})">Change limit</button>
           ${paused
-            ? `<button class="btn2" type="button" style="font-size:12px;padding:6px 12px" onclick="paygResume('${o.id}')">Resume</button>`
+            ? `<button class="btn2" type="button" style="font-size:12px;padding:6px 12px" onclick="paygResume('${o.id}', ${failed ? Number(o.price_per_lead) || 0 : 0})">Resume</button>`
             : `<button class="btn" type="button" style="font-size:12px;padding:6px 12px" onclick="paygPause('${o.id}')">Pause</button>`}
         </div>
       </div>
@@ -8446,7 +8446,7 @@ async function loadPaygPanel() {
       <div><strong style="font-size:15px">Pay as you go</strong><div style="font-size:12px;color:var(--muted)">${card}${s.lead_credits > 0 ? ` · ${s.lead_credits} free lead${s.lead_credits === 1 ? '' : 's'} to come` : ''}</div></div>
       <button class="btn2" type="button" style="font-size:12px;padding:6px 12px" onclick="pplCardSetup(this)">${s.card ? 'Change card' : 'Add card'}</button>
     </div>
-    ${failed ? `<div style="padding:12px 14px;border-radius:10px;background:#fdecea;border:1px solid #f5c6cb;color:#7f1d1d;font-size:13px;margin-bottom:10px">Your last card payment failed, so your leads are paused. Update your card, then press Resume: what's owed is charged first.</div>` : ''}
+    ${failed ? `<div style="padding:12px 14px;border-radius:10px;background:#fdecea;border:1px solid #f5c6cb;color:#7f1d1d;font-size:13px;margin-bottom:10px">Your last card payment failed, so your leads are paused. Update your card, then press Resume: we'll charge one lead straight away (plus anything owed) to confirm your card works, and that payment covers your next lead.</div>` : ''}
     ${rows}
     ${charges ? `<details style="margin-top:6px"><summary style="font-size:12px;color:var(--muted);cursor:pointer">Recent charges</summary><div style="margin-top:6px">${charges}</div></details>` : ''}
   </div>`;
@@ -8457,7 +8457,11 @@ async function paygPause(orderId) {
   catch (e) { toast(e.message, true); }
   loadPaygPanel();
 }
-async function paygResume(orderId) {
+async function paygResume(orderId, price) {
+  if (price > 0) {
+    const inc = new Intl.NumberFormat('en-AU', { style: 'currency', currency: 'AUD' }).format(Math.round(price * 110) / 100);
+    if (!confirm(`Resuming charges ${inc} (one lead, inc GST) to your card now, to confirm it works. That payment covers your next lead. Continue?`)) return;
+  }
   try { await paygCall({ action: 'resume', order_id: orderId }); toast('Resumed. Leads start again within a few minutes.'); }
   catch (e) { toast(e.message, true); }
   loadPaygPanel();
@@ -8499,7 +8503,7 @@ async function loadPplBilling() {
   const failed = s.billing_status === 'payment_failed';
   const noCardPaused = (s.orders || []).some((o) => o.paused_reason === 'no_card');
   const alert = failed
-    ? `<div class="pb-alert bad">Your last card payment failed, so your leads are paused. Change your card, then press Resume on Buy Leads: what's owed is charged first.</div>`
+    ? `<div class="pb-alert bad">Your last card payment failed, so your leads are paused. Change your card, then press Resume on Buy Leads: we'll charge one lead straight away (plus anything owed) to confirm your card works, and that payment covers your next lead.</div>`
     : (!s.card && (s.orders || []).length)
       ? `<div class="pb-alert warn">There's no card on your account${noCardPaused ? ', so your leads are paused' : ''}. Add a card to keep receiving leads.</div>`
       : '';
