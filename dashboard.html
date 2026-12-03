@@ -1142,6 +1142,13 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
               <article class="card"><div class="stat-top"><span class="muted">Revenue</span><span class="icon" data-icon="briefcase"></span></div><div class="stat-val" id="statRevenue">$0</div><div style="margin-top:8px"><span id="revenueChip" class="chip">-</span></div></article>
               <article class="card"><div class="stat-top"><span class="muted">Avg Deal Value</span><span class="icon" data-icon="chart"></span></div><div class="stat-val" id="statAvgDeal">$0</div><div style="margin-top:8px"><span id="avgDealChip" class="chip">-</span></div></article>
             </div>
+            <!-- Managed clients only: SMS-confirmed leads and how fast they're called (loadSpeedToLead) -->
+            <div class="grid4" id="speedToLeadRow" style="display:none">
+              <article class="card"><div class="stat-top"><span class="muted">SMS Confirmed</span><span class="icon" data-icon="spark"></span></div><div class="stat-val" id="statConfirmedRate">0%</div><div style="margin-top:8px"><span id="confirmedChip" class="chip">-</span></div></article>
+              <article class="card"><div class="stat-top"><span class="muted">Called Within 15 Min</span><span class="icon" data-icon="users"></span></div><div class="stat-val" id="statCalledFast">0%</div><div style="margin-top:8px"><span id="calledFastChip" class="chip">-</span></div></article>
+              <article class="card"><div class="stat-top"><span class="muted">Median Time To Call</span><span class="icon" data-icon="chart"></span></div><div class="stat-val" id="statMedianCall">-</div><div style="margin-top:8px"><span id="medianCallChip" class="chip">after they reply</span></div></article>
+              <article class="card"><div class="stat-top"><span class="muted">Waiting For A Call</span><span class="icon" data-icon="kanban"></span></div><div class="stat-val" id="statWaitingCall">0</div><div style="margin-top:8px"><span id="waitingCallChip" class="chip">confirmed, not called</span></div></article>
+            </div>
             <div class="grid2">
               <section class="panel"><div class="panel-h"><div><h2>Lead Volume</h2><p>New leads added each day this week.</p></div></div><div class="panel-b"><div id="leadVolumeChart" class="bars"></div></div></section>
               <section class="panel"><div class="panel-h"><div><h2>Recent Leads</h2><p>Last 5 leads by date created.</p></div></div><div class="panel-b"><div id="recentLeadsPanel" class="list"></div></div></section>
@@ -2548,6 +2555,9 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
         </div>
         <button id="viewLeadBillBtn" class="btn" type="button" style="font-size:12px;padding:4px 10px;flex-shrink:0">View attachment</button>
       </div>
+
+      <!-- Managed leads: SMS confirmation + speed to call (renderLeadConfirmation) -->
+      <div id="leadConfirmBox" class="hidden" style="margin-top:16px;padding:10px 12px;border:1px solid var(--border,#e0e0e0);border-radius:10px;font-size:13px"></div>
 
       <!-- PPL call log - visible only for PPL leads -->
       <div id="pplCallLogSection" class="hidden" style="margin-top:20px;border-top:1px solid var(--border,#e0e0e0);padding-top:16px">
