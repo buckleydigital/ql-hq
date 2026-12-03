@@ -219,6 +219,7 @@ async function edgeFn(fnName, body) {
 let sb;
 let currentUser      = null;
 let currentCompanyId = null;
+let _hotLeadAlertsSupported = false; // sms_agent_config.hot_lead_alerts exists and this is a managed account
 let currentCompanyPlan = null;  // companies.plan - 'ppl' unlocks Buy Leads
 let currentConvId    = null;
 let currentLeadId    = null;
@@ -1352,6 +1353,58 @@ function renderForecast(all) {
   }
 }
 
+// ─── SMS-confirmed leads & speed to call (managed clients only) ───────────────
+// confirmed_at: the homeowner replied to the welcome SMS. first_called_at: the
+// first call logged after that (Log Call Attempt, or the "Called" link in the
+// hot-lead alert). Both are set by the server only. Pay-per-lead accounts and
+// PPL leads never show any of this.
+const minsBetween = (a, b) => Math.max(0, Math.round((new Date(b) - new Date(a)) / 60000));
+const fmtMins = (m) => m < 60 ? `${m} min` : m < 1440 ? `${Math.round(m / 6) / 10} hr` : `${Math.round(m / 144) / 10} days`;
+
+async function loadSpeedToLead(rangeStart) {
+  const row = document.getElementById("speedToLeadRow");
+  if (!row) return;
+  if (currentCompanyPlan !== "managed") { row.style.display = "none"; return; }
+  // Its own query, so the main dashboard still loads if these columns aren't there yet.
+  const { data, error } = await sb.from("leads")
+    .select("id, is_ppl, created_at, confirmed_at, first_called_at")
+    .eq("company_id", currentCompanyId).eq("is_ppl", false)
+    .gte("created_at", rangeStart.toISOString());
+  if (error) { row.style.display = "none"; return; }
+  row.style.display = "";
+  const leads     = data || [];
+  const confirmed = leads.filter((l) => l.confirmed_at);
+  const called    = confirmed.filter((l) => l.first_called_at && new Date(l.first_called_at) >= new Date(l.confirmed_at));
+  const fast      = called.filter((l) => minsBetween(l.confirmed_at, l.first_called_at) <= 15);
+  const mins      = called.map((l) => minsBetween(l.confirmed_at, l.first_called_at)).sort((a, b) => a - b);
+  const median    = mins.length ? (mins.length % 2 ? mins[(mins.length - 1) / 2] : Math.round((mins[mins.length / 2 - 1] + mins[mins.length / 2]) / 2)) : null;
+  const waiting   = confirmed.filter((l) => !l.first_called_at).length;
+  const pct = (n, d) => d ? Math.round((n / d) * 100) + "%" : "0%";
+  const setText = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  setText("statConfirmedRate", pct(confirmed.length, leads.length));
+  setText("confirmedChip", `${confirmed.length} of ${leads.length} leads replied`);
+  setText("statCalledFast", pct(fast.length, confirmed.length));
+  setText("calledFastChip", `${fast.length} of ${confirmed.length} confirmed`);
+  setText("statMedianCall", median === null ? "-" : fmtMins(median));
+  setText("statWaitingCall", waiting);
+}
+
+function renderLeadConfirmation(l) {
+  const box = document.getElementById("leadConfirmBox");
+  if (!box) return;
+  if (currentCompanyPlan !== "managed" || l.is_ppl === true || !l.confirmed_at) {
+    box.classList.add("hidden"); box.innerHTML = ""; return;
+  }
+  const when  = new Date(l.confirmed_at).toLocaleString();
+  const reply = l.confirmed_reply ? ` · replied “${esc(l.confirmed_reply)}”` : "";
+  const call  = l.first_called_at
+    ? `<span style="color:#16a34a;font-weight:600">📞 Called ${fmtMins(minsBetween(l.confirmed_at, l.first_called_at))} after they replied</span>`
+    : `<span style="color:#dc2626;font-weight:600">⏰ Not called yet: replied ${fmtMins(minsBetween(l.confirmed_at, new Date()))} ago</span>`;
+  box.innerHTML = `<div style="font-weight:600;margin-bottom:4px">✅ Confirmed by SMS</div>
+    <div style="color:var(--muted);font-size:12px;margin-bottom:6px">${esc(when)}${reply}</div>${call}`;
+  box.classList.remove("hidden");
+}
+
 async function loadDashboard() {
   if (!currentCompanyId) return;
 
@@ -1440,6 +1493,7 @@ async function loadDashboard() {
     renderPipelineSnapshot(all);
 
     loadHotLeads();
+    loadSpeedToLead(rangeStart);
     loadOnboardingChecklist(aiCfg, all.length, orderCount || 0);
     loadActiveOrdersDash();
 
@@ -2169,6 +2223,7 @@ async function openEditLead(id) {
   await renderCustomFieldInputs(l.custom_data || {});
   renderLeadBill(l);
   renderLeadConsent(l);
+  renderLeadConfirmation(l);
 
   // QuoteLeads PPL: only status, value, address & notes are editable. Lock the
   // identifying fields and custom data; keep dispute + call log available below.
@@ -4472,6 +4527,12 @@ async function loadAiSettings() {
       setCheckboxValue("aiQuoteDraftingEnabled", data.quote_drafting_enabled);
       setCheckboxValue("aiLeadScoringEnabled", data.lead_scoring_enabled);
       setCheckboxValue("aiAutoSendWelcome", data.auto_send_welcome);
+      // Hot-lead alerts: managed accounts only, on by default. Only shown (and
+      // saved) once the backend has the column.
+      _hotLeadAlertsSupported = currentCompanyPlan === "managed" && "hot_lead_alerts" in data;
+      const hlField = document.getElementById("aiHotLeadAlertsField");
+      if (hlField) hlField.style.display = _hotLeadAlertsSupported ? "" : "none";
+      if (_hotLeadAlertsSupported) setCheckboxValue("aiHotLeadAlerts", data.hot_lead_alerts !== false);
       
       // Call-back settings
       setInputValue("aiAgentName", data.agent_name);
@@ -4858,6 +4919,9 @@ async function handleAiSettingsSave(e) {
     quote_pricing_config:   collectPricingConfig(),
     system_prompt:          document.getElementById("aiSystemPrompt")?.value || null,
   };
+  if (_hotLeadAlertsSupported) {
+    payload.hot_lead_alerts = document.getElementById("aiHotLeadAlerts")?.checked ?? true;
+  }
   
   try {
     const { error } = await sb
