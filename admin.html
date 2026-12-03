@@ -487,9 +487,17 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
           <h2>Companies</h2>
           <p id="companyCountLabel">Loading…</p>
         </div>
-        <div class="search-wrap">
-          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
-          <input id="companySearchInput" type="search" placeholder="Search companies…" autocomplete="off">
+        <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+          <select id="companyStatusFilter" class="form-input" style="height:32px;width:auto;font-size:12px">
+            <option value="">All</option>
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+          </select>
+          <button class="btn2 btn-sm" id="syncSharedNumberBtn" type="button" title="Put every active company on the shared AI number and take every inactive company off it">Sync AI number</button>
+          <div class="search-wrap">
+            <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input id="companySearchInput" type="search" placeholder="Search companies…" autocomplete="off">
+          </div>
         </div>
       </div>
       <div class="panel-b">
@@ -4050,17 +4058,33 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
     try {
       var result = await callEdge({ action: 'list_companies' });
       allCompaniesPanel = result.companies || [];
-      var label = document.getElementById('companyCountLabel');
-      if (label) label.textContent = allCompaniesPanel.length + ' compan' + (allCompaniesPanel.length === 1 ? 'y' : 'ies');
+      updateCompanyCountLabel();
       loadingEl.classList.add('hidden');
-      applyCompanyFilter('');
+      applyCompanyFilter(document.getElementById('companySearchInput').value);
     } catch (err) {
       loadingEl.textContent = 'Failed to load companies: ' + err.message;
     }
   }
 
+  function companyIsActive(c) { return (c.status || 'active') !== 'inactive'; }
+
+  function updateCompanyCountLabel() {
+    var label = document.getElementById('companyCountLabel');
+    if (!label) return;
+    var n = allCompaniesPanel.length;
+    var active = allCompaniesPanel.filter(companyIsActive).length;
+    label.textContent = n + ' compan' + (n === 1 ? 'y' : 'ies') + ' · ' + active + ' active · ' + (n - active) + ' inactive';
+  }
+
+  function styleStatusSelect(sel) {
+    var on = sel.value === 'active';
+    sel.style.color = on ? '#15803d' : '#b91c1c';
+    sel.style.fontWeight = '600';
+  }
+
   function renderCompanyRow(c) {
     var plan = c.plan || 'free';
+    var active = companyIsActive(c);
     var row = document.createElement('div');
     row.className = 'user-row';
     row.innerHTML =
@@ -4070,6 +4094,10 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
         '<div class="user-meta" style="font-family:monospace;font-size:10px;margin-top:2px;color:var(--muted);user-select:all;cursor:text" title="Company ID">' + escapeHtml(c.id || '') + '</div>' +
       '</div>' +
       '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">' +
+        '<select class="form-input company-status-select" style="height:32px;width:auto;font-size:12px" title="Active companies are on the shared AI number. Inactive ones are taken off it.">' +
+          '<option value="active"'   + (active  ? ' selected' : '') + '>Active</option>' +
+          '<option value="inactive"' + (!active ? ' selected' : '') + '>Inactive</option>' +
+        '</select>' +
         '<select class="form-input company-plan-select" style="height:32px;width:auto;font-size:12px">' +
           '<option value="free"'        + (plan === 'free'        ? ' selected' : '') + '>Free</option>' +
           '<option value="managed"'     + (plan === 'managed'     ? ' selected' : '') + '>Managed</option>' +
@@ -4078,6 +4106,12 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
         '</select>' +
         '<button class="btn btn-sm btn-reject company-delete-btn" type="button">Delete</button>' +
       '</div>';
+    if (!active) row.style.opacity = '0.6';
+    var statusSel = row.querySelector('.company-status-select');
+    styleStatusSelect(statusSel);
+    statusSel.addEventListener('change', function () {
+      updateCompanyStatus(c, this.value, this, row);
+    });
     row.querySelector('.company-plan-select').addEventListener('change', function () {
       updateCompanyPlan(c, this.value, this);
     });
@@ -4086,6 +4120,56 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
     });
     return row;
   }
+
+  async function updateCompanyStatus(c, status, selectEl, row) {
+    var prev = companyIsActive(c) ? 'active' : 'inactive';
+    if (status === prev) return;
+    if (status === 'inactive' && !confirm('Mark ' + (c.name || 'this company') + ' inactive?\n\nIt will be taken off the shared AI number, so its leads can no longer text or call it.')) {
+      selectEl.value = prev;
+      return;
+    }
+    selectEl.disabled = true;
+    try {
+      var res = await callEdge({ action: 'set_company_status', company_id: c.id, status: status });
+      c.status = status;
+      styleStatusSelect(selectEl);
+      row.style.opacity = status === 'active' ? '' : '0.6';
+      updateCompanyCountLabel();
+      var msg = status === 'active'
+        ? (res.number ? 'Active - on the AI number ' + res.number + '.' : 'Active. No shared AI number is set.')
+        : 'Inactive - taken off the AI number.';
+      toast(msg);
+      if (typeof loadTwilioNumbers === 'function') loadTwilioNumbers();
+    } catch (err) {
+      toast('Failed to update status: ' + err.message, true);
+      selectEl.value = prev;
+      styleStatusSelect(selectEl);
+    } finally {
+      selectEl.disabled = false;
+    }
+  }
+
+  document.getElementById('syncSharedNumberBtn').addEventListener('click', async function () {
+    if (!confirm('Put every ACTIVE company on the shared AI number and take every INACTIVE company off it?')) return;
+    var btn = this;
+    btn.disabled = true;
+    btn.textContent = 'Syncing…';
+    try {
+      var r = await callEdge({ action: 'sync_shared_number_by_status' });
+      var parts = [];
+      if (r.assigned && r.assigned.length) parts.push(r.assigned.length + ' added');
+      if (r.unassigned && r.unassigned.length) parts.push(r.unassigned.length + ' removed');
+      parts.push((r.unchanged || 0) + ' already right');
+      if (r.failed && r.failed.length) parts.push(r.failed.length + ' failed (' + r.failed.join(', ') + ')');
+      toast('AI number ' + r.number + ': ' + parts.join(', ') + '.', r.failed && r.failed.length);
+      if (typeof loadTwilioNumbers === 'function') loadTwilioNumbers();
+    } catch (err) {
+      toast('Sync failed: ' + err.message, true);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Sync AI number';
+    }
+  });
 
   async function updateCompanyPlan(c, plan, selectEl) {
     var prev = c.plan || 'free';
@@ -4147,8 +4231,7 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
       allCompaniesPanel = allCompaniesPanel.filter(function (x) { return x.id !== cid; });
       closeDeleteCompanyModal();
       applyCompanyFilter(document.getElementById('companySearchInput').value);
-      var label = document.getElementById('companyCountLabel');
-      if (label) label.textContent = allCompaniesPanel.length + ' compan' + (allCompaniesPanel.length === 1 ? 'y' : 'ies');
+      updateCompanyCountLabel();
       toast('Company deleted.');
     } catch (err) {
       toast('Failed to delete: ' + err.message, true);
@@ -4161,9 +4244,12 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
     var query   = (q || '').trim().toLowerCase();
     var listEl  = document.getElementById('companyList');
     var emptyEl = document.getElementById('companyEmptyState');
-    var filtered = query
-      ? allCompaniesPanel.filter(function (c) { return (c.name || '').toLowerCase().includes(query) || (c.email || '').toLowerCase().includes(query); })
-      : allCompaniesPanel;
+    var statusF = (document.getElementById('companyStatusFilter') || {}).value || '';
+    var filtered = allCompaniesPanel.filter(function (c) {
+      if (statusF === 'active' && !companyIsActive(c)) return false;
+      if (statusF === 'inactive' && companyIsActive(c)) return false;
+      return !query || (c.name || '').toLowerCase().includes(query) || (c.email || '').toLowerCase().includes(query);
+    });
     listEl.innerHTML = '';
     if (!filtered.length) {
       listEl.classList.add('hidden'); emptyEl.classList.remove('hidden');
@@ -4176,6 +4262,9 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
 
   document.getElementById('companySearchInput').addEventListener('input', function () {
     applyCompanyFilter(this.value);
+  });
+  document.getElementById('companyStatusFilter').addEventListener('change', function () {
+    applyCompanyFilter(document.getElementById('companySearchInput').value);
   });
 
   // ── Invoicing & Billing ─────────────────────────────────────────────────────
@@ -4796,7 +4885,7 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
 
       row.querySelector('.twilio-delete-btn').addEventListener('click', async function () {
         var btn = this;
-        if (!confirm('Delete ' + (n.phone_number || 'this number') + '?\n\nThis releases the number on Twilio (billing stops) and removes it from the pool. This cannot be undone.')) return;
+        if (!confirm('Delete ' + (n.phone_number || 'this number') + '?\n\nThis removes it from the pool. It does not cancel the number on Telnyx: do that in the Telnyx portal.')) return;
         btn.disabled = true; btn.textContent = 'Deleting…';
         try {
           var res = await callEdge({ action: 'delete_twilio_number', number_id: n.id });
