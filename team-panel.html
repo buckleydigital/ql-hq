@@ -2997,6 +2997,33 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
       <span class="muted">${n.received ? `${n.received} received from Meta in 30 days${l.delivery === 'direct' ? `, ${n.delivered_direct} delivered${n.failed ? `, <b>${n.failed} failed</b>` : ''}` : ''}` : 'none received from Meta yet'}</span></div>`;
   }
 
+  // The client's Meta Pixel, on their profile. The same record as the pixel in
+  // the campaign section: the landing pages bake it in, and won leads go to it.
+  async function loadPixelCard(companyId) {
+    const host = $('pixelBody'); if (!host) return;
+    const { ok, data } = await capiApi({ action: 'state', company_id: companyId });
+    if (!$('pixelBody') || _ctabFor !== companyId) return;
+    if (!ok) { host.innerHTML = `<div class="muted">${esc(data.error || 'Could not load the pixel.')}</div>`; return; }
+    const note = !data.dataset_id ? 'No pixel on file yet.'
+      : !data.dataset_connected ? `Saved. Conversions API not connected: ${esc(data.dataset_error || 'add a token and save again')}.`
+      : 'Saved and connected.';
+    host.innerHTML = `
+      <div class="dfy-grid">
+        <label class="dfyf">Pixel ID<input type="text" id="pxId" inputmode="numeric" value="${esc(data.dataset_id || '')}" placeholder="The number from Events Manager"></label>
+        <label class="dfyf">Conversions API token <span class="muted" style="font-weight:400">(optional)</span><input type="password" id="pxToken" autocomplete="off" placeholder="${data.token_saved ? 'Saved (paste to replace)' : 'Paste a token'}"></label>
+      </div>
+      <div style="margin-top:8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn btn-p" id="pxSave" type="button">Save pixel</button><span class="muted" id="pxStatus">${note}</span></div>`;
+    $('pxSave').addEventListener('click', async () => {
+      const btn = $('pxSave'); btn.disabled = true; $('pxStatus').textContent = 'Saving…';
+      const r = await capiApi({ action: 'save', company_id: companyId, dataset_id: $('pxId').value, token: $('pxToken').value.trim() || undefined });
+      btn.disabled = false;
+      if (!r.ok) { $('pxStatus').textContent = r.data.error || 'Could not save.'; return; }
+      if (_studio && _studio.companyId === companyId) { _studio.capi = r.data; renderCampaign(); }
+      if (_lp && _lp.companyId === companyId && $('lpHost')) loadLanding(companyId);
+      loadPixelCard(companyId);
+    });
+  }
+
   function capiRowHtml() {
     const x = _studio.capi;
     if (!x) return '';
@@ -4651,6 +4678,8 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
         </div>`],
       ['onboarding', 'Onboarding', `<div id="fulfilHost">${fulfilSectionHtml()}</div>`],
       ['business', 'Business information', `
+        <div class="card" id="pixelCard"><div class="sec-title" style="margin-top:0">Meta Pixel <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">· on their landing pages, and where won leads are sent</span></div>
+          <div id="pixelBody"><div class="muted">Loading…</div></div></div>
         <div class="card"><div class="sec-title" style="margin-top:0">Business information</div>${dfyHtml}</div>`],
       ...(mayRun('creatives') || isManaged ? [['creatives', 'Creatives', `
         ${mayRun('creatives') ? '<div id="studioHost"></div>' : ''}
@@ -4795,6 +4824,7 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
     _detailLinks = extra.links;
     renderPreviewLinksVa(companyId);
     setupTabCount();
+    loadPixelCard(companyId);
   }
 
   // ─── Outbound calling ──────────────────────────────────────────────────────
