@@ -1719,7 +1719,7 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
     const st = _lp, pages = st.pages || [];
     const pixel = st.pixel_id
       ? `Meta Pixel <b>${esc(st.pixel_id)}</b> is baked into every export.`
-      : '<b style="color:#b42318">No Meta Pixel on file</b> for this client, so pages export without one. Connect their dataset under closed sales (Meta) first.';
+      : '<b style="color:#b42318">No Meta Pixel on file</b> for this client, so pages go out without one. The autopilot looks for one on their ad account once Meta access is in and emails the team if there is none; or set it under closed sales (Meta).';
     const kind = st.solar
       ? 'Solar page: solar questions, then contact details, then an optional power bill upload after the lead is sent.'
       : 'Short survey: what they want done, how soon, then name, email, phone and postcode. No file upload (solar only).';
@@ -1741,6 +1741,18 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
         </div>
         <div class="st-h">Note for this page <span class="muted" style="font-weight:400;text-transform:none;letter-spacing:0">(optional, wins over the house direction)</span></div>
         <textarea data-lp-f="note" rows="2" placeholder="e.g. Victoria only, postcodes 3000-3999. Push the $500 off offer.">${esc(p.note || '')}</textarea>
+        ${p.status === 'ready' || p.published_at ? `<div class="st-block" style="margin-top:8px">
+          <div class="st-h">Live address <span class="muted" style="font-weight:400;text-transform:none;letter-spacing:0">· hosted by us, no domain to buy</span></div>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px">
+            <span>https://</span><input type="text" data-lp-slug value="${esc(p.slug || st.suggested_slug || '')}" maxlength="63" style="width:180px"><span>.${esc(st.domain || 'getaquotehq.com')}</span>
+            <button class="btn btn-sm btn-p" data-lp-act="publish" type="button"${busy ? ' disabled' : ''}>${p.live ? 'Republish' : 'Publish live'}</button>
+            ${p.published_at ? '<button class="btn btn-sm" data-lp-act="unpublish" type="button">Take down</button>' : ''}
+          </div>
+          <div class="muted" style="font-size:12px;margin-top:4px">${p.live
+            ? `<b style="color:#15803d">Live</b> at <a href="${esc(p.live_url)}" target="_blank" rel="noopener">${esc(p.live_url)}</a> · published ${esc(fmtDate(p.published_at))}${p.published_by ? ' by ' + esc(p.published_by) : ''}. Edits go live when you republish.`
+            : p.published_at && !p.active ? 'Published, but switched off (not taking leads), so the address shows nothing.'
+            : 'Not live yet. Publishes by itself once the client approves their previews.'}</div>
+        </div>` : ''}
         ${p.status === 'failed' && p.error ? `<div class="lp-err">${esc(p.error)}</div>` : ''}
         ${p.notes_for_team ? `<div class="muted" style="font-size:12px;margin-top:6px"><b>Notes:</b> ${esc(p.notes_for_team)}</div>` : ''}
         <div class="st-actions">
@@ -1853,6 +1865,19 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
           document.body.appendChild(a); a.click(); a.remove();
           say(btn, 'Downloaded. Rename it index.html when you host it.');
         }
+      } else if (act === 'publish') {
+        const slug = card.querySelector('[data-lp-slug]').value.trim().toLowerCase();
+        if (!_lp.pixel_id && !confirm('This client has no Meta Pixel on file, so the live page will have none. Publish anyway?')) return;
+        btn.disabled = true; say(btn, 'Publishing…');
+        const { ok, data } = await lpApi({ action: 'publish', company_id: cid, page_id: pageId, slug });
+        btn.disabled = false;
+        if (!ok) { say(btn, ''); return alert(data.error || 'Could not publish.'); }
+        loadLanding(cid);
+      } else if (act === 'unpublish') {
+        if (!confirm('Take this page down? The address stops showing it straight away. Leads already in stay.')) return;
+        const { ok, data } = await lpApi({ action: 'unpublish', company_id: cid, page_id: pageId });
+        if (!ok) return alert(data.error || 'Could not take it down.');
+        loadLanding(cid);
       } else if (act === 'edit') {
         _lpOpen.add(pageId); renderLanding();
       } else if (act === 'close_edit') {
@@ -2022,7 +2047,7 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
           ${[...photos, ...videos].map(p => `<div class="st-ph">${p.kind === 'video'
             ? `<video src="${esc(p.url)}" muted playsinline preload="metadata"></video>`
             : `<img src="${esc(p.url)}" alt="">`}
-            ${p.source !== 'team' || p.kind === 'video' ? `<span class="st-tag">${[p.source === 'client' ? 'Client' : p.source === 'stock' ? 'Stock' : '', p.kind === 'video' ? 'Video' : ''].filter(Boolean).join(' · ')}</span>` : ''}
+            ${p.source !== 'team' || p.kind === 'video' ? `<span class="st-tag">${[p.source === 'client' ? 'Client' : p.source === 'stock' ? 'Stock' : p.source === 'ai' ? 'AI image' : '', p.kind === 'video' ? 'Video' : ''].filter(Boolean).join(' · ')}</span>` : ''}
             <button type="button" data-st-del="${esc(p.id)}" title="Remove">×</button></div>`).join('')}
           <label class="st-ph st-add">+ Add photos<input type="file" accept="image/png,image/jpeg,image/webp" multiple data-st-up="photo" hidden></label>
         </div>

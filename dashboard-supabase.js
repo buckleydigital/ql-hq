@@ -8330,7 +8330,7 @@ function renderOnboardingMedia(progressHtml = "") {
 
     <div class="md-row">
       <div>
-        <div class="md-h">Logo</div>
+        <div class="md-h">Logo <span style="text-transform:none;letter-spacing:0;font-weight:400">(required)</span></div>
         <div class="md-logo">${logo ? `<img src="${mdAttr(logo.url)}" alt="Your logo">` : "<span>No logo yet</span>"}</div>
         <label class="btn" style="cursor:pointer">${logo ? "Replace logo" : "Upload logo"}<input type="file" accept="image/png,image/jpeg,image/webp" data-md-up="logo" hidden></label>
       </div>
@@ -8358,7 +8358,8 @@ function renderOnboardingMedia(progressHtml = "") {
     <textarea id="mdTestimonials" placeholder="Paste a few real reviews from Google or happy customers. We'll only quote them word for word.">${esc(_md.client_testimonials || "")}</textarea>
 
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:16px">
-      <button class="btn2" id="mdDone" type="button">${_md.done ? "Update" : "That's everything"}</button>
+      <button class="btn2" id="mdDone" type="button"${logo ? "" : " disabled title=\"Upload your logo first\""}>${_md.done ? "Update" : "That's everything"}</button>
+      ${logo ? "" : `<span style="font-size:12.5px;color:#b42318">Your logo is the one thing we need. Photos and videos are optional.</span>`}
       <span id="mdMsg" style="font-size:12.5px;color:var(--muted)"></span>
     </div>
     ${_md.done ? `<div class="md-done">Thanks, we've got everything we need. You can still add more any time.</div>` : ""}
