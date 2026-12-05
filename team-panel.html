@@ -1720,6 +1720,9 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
     const pixel = st.pixel_id
       ? `Meta Pixel <b>${esc(st.pixel_id)}</b> is baked into every export.`
       : '<b style="color:#b42318">No Meta Pixel on file</b> for this client, so pages export without one. Connect their dataset under closed sales (Meta) first.';
+    const kind = st.solar
+      ? 'Solar page: solar questions, then contact details, then an optional power bill upload after the lead is sent.'
+      : 'Short survey: what they want done, how soon, then name, email, phone and postcode. No file upload (solar only).';
     const media = `${st.has_logo ? 'Logo ✓' : '<b>No logo</b>'} · ${st.photo_count} photo${st.photo_count === 1 ? '' : 's'} <span class="muted">(from the creative studio library)</span>`;
 
     const pageHtml = (p) => {
@@ -1735,15 +1738,9 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
             <div class="st-h">Lead source <span class="muted" style="font-weight:400;text-transform:none;letter-spacing:0">· shown on each lead</span></div>
             <input type="text" data-lp-f="lead_source" value="${esc(p.lead_source)}" maxlength="100" style="width:100%">
           </div>
-          <div class="st-block" style="flex:0 0 auto">
-            <div class="st-h">File upload</div>
-            <select data-lp-f="file_upload">
-              ${[['auto', 'If it helps them quote'], ['on', 'Always (bill / photos)'], ['off', 'Never']].map(([v, l]) => `<option value="${v}"${p.file_upload === v ? ' selected' : ''}>${l}</option>`).join('')}
-            </select>
-          </div>
         </div>
         <div class="st-h">Note for this page <span class="muted" style="font-weight:400;text-transform:none;letter-spacing:0">(optional, wins over the house direction)</span></div>
-        <textarea data-lp-f="note" rows="2" placeholder="e.g. Victoria only, postcodes 3000-3999. Push the $500 off offer. Homeowners only.">${esc(p.note || '')}</textarea>
+        <textarea data-lp-f="note" rows="2" placeholder="e.g. Victoria only, postcodes 3000-3999. Push the $500 off offer.">${esc(p.note || '')}</textarea>
         ${p.status === 'failed' && p.error ? `<div class="lp-err">${esc(p.error)}</div>` : ''}
         ${p.notes_for_team ? `<div class="muted" style="font-size:12px;margin-top:6px"><b>Notes:</b> ${esc(p.notes_for_team)}</div>` : ''}
         <div class="st-actions">
@@ -1768,7 +1765,7 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
 
     host.innerHTML = sect('landing', `Landing page <span class="muted">· survey funnel from their onboarding, leads and files straight into QuoteLeadsHQ</span>`, `
       <div class="st">
-        <div class="lp-info">${pixel}<br>${media}</div>
+        <div class="lp-info">${pixel}<br>${esc(kind)} <span class="muted">(from their industry)</span><br>${media}</div>
         ${pages.length ? pages.map(pageHtml).join('') : '<div class="muted" style="font-size:12.5px;margin:6px 0 10px">No landing page for this client yet.</div>'}
         <button class="btn btn-sm" id="lpNew" type="button">+ New landing page</button>
 
@@ -1825,7 +1822,7 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
         if (p.status === 'ready' && !confirm('Rewrite this page from scratch? The current version is kept for Undo.')) return;
         btn.disabled = true; say(btn, 'Starting…');
         const { ok, data } = await lpApi({ action: 'generate', company_id: cid, page_id: pageId,
-          note: card.querySelector('[data-lp-f="note"]').value, file_upload: card.querySelector('[data-lp-f="file_upload"]').value });
+          note: card.querySelector('[data-lp-f="note"]').value });
         if (!ok) { btn.disabled = false; say(btn, ''); return alert(data.error || 'Could not start.'); }
         loadLanding(cid);
       } else if (act === 'preview') {
