@@ -3012,7 +3012,8 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
         <label class="dfyf">Pixel ID<input type="text" id="pxId" inputmode="numeric" value="${esc(data.dataset_id || '')}" placeholder="The number from Events Manager"></label>
         <label class="dfyf">Conversions API token <span class="muted" style="font-weight:400">(optional)</span><input type="password" id="pxToken" autocomplete="off" placeholder="${data.token_saved ? 'Saved (paste to replace)' : 'Paste a token'}"></label>
       </div>
-      <div style="margin-top:8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn btn-p" id="pxSave" type="button">Save pixel</button><span class="muted" id="pxStatus">${note}</span></div>`;
+      <div style="margin-top:8px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn btn-p" id="pxSave" type="button">Save pixel</button><span class="muted" id="pxStatus">${note}</span></div>
+      <div style="margin-top:12px;font-size:13px"><a href="https://eventsmanager.facebook.com/" target="_blank" rel="noopener">Open Events Manager &#8599;</a></div>`;
     $('pxSave').addEventListener('click', async () => {
       const btn = $('pxSave'); btn.disabled = true; $('pxStatus').textContent = 'Saving…';
       const r = await capiApi({ action: 'save', company_id: companyId, dataset_id: $('pxId').value, token: $('pxToken').value.trim() || undefined });
