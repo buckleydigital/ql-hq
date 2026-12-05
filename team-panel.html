@@ -706,6 +706,30 @@ details.sect>summary .sect-n{font-size:11.5px;font-weight:700;padding:2px 8px;bo
 details.sect>.sect-body{padding:0 22px 20px}
 details.sect>.sect-body>.card{background:transparent;border:0;box-shadow:none;padding:0;margin-bottom:12px}
 details.sect>.sect-body>.sec-title:first-child{margin-top:4px}
+/* Client page: one header card with tabs, one tab's content below. */
+.ch-card{background:var(--glass);border:1px solid var(--bd);border-radius:var(--r2);box-shadow:var(--glass-shadow);padding:20px 24px 0;margin-bottom:18px}
+.ch-top{display:flex;align-items:flex-start;gap:16px;flex-wrap:wrap}
+.ch-av{width:52px;height:52px;border-radius:12px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:18px;color:#fff;flex:none}
+.ch-main{flex:1;min-width:200px}
+.ch-name{font-size:21px;font-weight:700;color:var(--ink);display:flex;align-items:center;gap:8px;flex-wrap:wrap;letter-spacing:-.02em}
+.ch-name .badge{font-size:11px;padding:3px 10px}
+.ch-sub{font-size:13px;color:var(--ink3);margin-top:4px}
+.ch-acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.ctabs{display:flex;gap:2px;margin-top:18px;overflow-x:auto;scrollbar-width:none}
+.ctabs::-webkit-scrollbar{display:none}
+.ctab{background:none;border:0;border-bottom:2px solid transparent;padding:10px 14px 12px;font-size:13.5px;font-weight:500;color:var(--ink2);cursor:pointer;white-space:nowrap;display:flex;align-items:center;gap:7px;font-family:inherit}
+.ctab:hover{color:var(--ink)}
+.ctab.on{color:var(--ink);font-weight:600;border-bottom-color:var(--red,#e5484d)}
+.ctab-n{font-size:10.5px;font-weight:600;padding:1px 7px;border-radius:999px;background:var(--bd);color:var(--ink2)}
+.ctab-n.ok{background:rgba(48,164,108,.15);color:#30a46c}
+.ctab-n.warn{background:rgba(245,166,35,.16);color:#f5a623}
+.ctab-panel{display:none}
+.ctab-panel.on{display:block}
+.ctab-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 14px}
+.ctab-head h2{font-size:20px;font-weight:800;letter-spacing:.02em;text-transform:uppercase;margin:0 8px 0 0;color:var(--ink)}
+.ctab-head input[type=search],.ctab-head select{padding:8px 12px;font-size:13px;border-radius:10px}
+.tab-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:980px){.tab-grid{grid-template-columns:1fr}}
 .list-tabs{display:flex;gap:6px;margin:0 0 12px;flex-wrap:wrap}
 .list-tabs .lt-n{opacity:.6;font-weight:500;margin-left:2px}
 #clientList .client-row.cr{padding:12px 18px;gap:14px}
@@ -1628,6 +1652,7 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
   }
 
   function wireFulfilment(companyId) {
+    setupTabCount();
     const host = $('fulfilHost');
     if (!host) return;
     host.querySelectorAll('select[data-step]').forEach(sel => {
@@ -1659,8 +1684,8 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
     if (automation === 'preview_email') { openPreviewModal(companyId); return; }
     // Creatives are made in the studio on this page: take them there.
     if (automation === 'creatives') {
-      const sh = $('studioHost');
-      if (sh) sh.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      showTab('creatives');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
 
@@ -4329,7 +4354,7 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
   // from the client list, so the nav stays on Fulfilment and Back returns to
   // the board instead of dumping the user in a list they were not looking at.
   async function openClient(companyId, fromBoard) {
-    if (_sectFor !== companyId) { _openSects = new Set(); _sectFor = companyId; }
+    if (_sectFor !== companyId) { _openSects = new Set(); _sectFor = companyId; if (_ctabFor !== companyId) { _ctab = 'tasks'; _ctabFor = companyId; } }
     $('detailBody').innerHTML = '<div class="card empty">Loading…</div>';
     hideAllViews();
     $('detailView').classList.remove('hidden');
@@ -4360,53 +4385,40 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
   // What's open is remembered while you stay on the same client, so a section
   // that re-draws itself (the studio, the checklist) doesn't snap shut.
   let _openSects = new Set(), _sectFor = null;
+  // Which tab of the client page is showing. Kept while you stay on one client,
+  // so a re-render (saving, sending, a refresh) doesn't throw you back to Overview.
+  let _ctab = 'tasks', _ctabFor = null;
+  function showTab(key) {
+    const root = $('detailBody'); if (!root) return;
+    if (!root.querySelector(`.ctab-panel[data-panel="${key}"]`)) key = 'tasks';
+    _ctab = key;
+    root.querySelectorAll('.ctab').forEach(b => b.classList.toggle('on', b.dataset.tab === key));
+    root.querySelectorAll('.ctab-panel').forEach(p => p.classList.toggle('on', p.dataset.panel === key));
+  }
+  function setTabCount(key, text, cls) {
+    const b = $('detailBody') && $('detailBody').querySelector(`.ctab[data-tab="${key}"]`); if (!b) return;
+    let n = b.querySelector('.ctab-n');
+    if (!text && text !== 0) { if (n) n.remove(); return; }
+    if (!n) { n = document.createElement('span'); b.appendChild(n); }
+    n.className = 'ctab-n' + (cls ? ' ' + cls : ''); n.textContent = String(text);
+  }
+  function setupTabCount() {
+    if (!_fulfil || !_fulfil.summary) return setTabCount('onboarding', null);
+    const sum = _fulfil.summary, steps = _fulfil.steps || [];
+    const total = sum.steps_total || steps.filter(x => x.required).length || 0;
+    if (!total) return setTabCount('onboarding', null);
+    const settled = sum.steps_settled || 0;
+    setTabCount('onboarding', settled + '/' + total, sum.blocked_count ? 'warn' : settled >= total ? 'ok' : '');
+  }
   const sectKey = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
   function sect(key, title, body) {
-    return `<details class="sect" data-sect="${esc(key)}"${_openSects.has(key) ? ' open' : ''}><summary>${title}</summary><div class="sect-body">${body}</div></details>`;
+    return `<div class="card tab-sect" data-sect="${esc(key)}"><div class="sec-title" style="margin-top:0">${title}</div>${body}</div>`;
   }
   document.addEventListener('toggle', (e) => {
     const d = e.target;
     if (!(d instanceof HTMLElement) || !d.matches('details.sect')) return;
     if (d.open) _openSects.add(d.dataset.sect); else _openSects.delete(d.dataset.sect);
   }, true);
-  // Turns each card in the client page into a closed section, titled by its
-  // first heading. The client's name card stays as it is.
-  function collapseCards(root) {
-    [...root.children].forEach((card, i) => {
-      if (!card.classList || !card.classList.contains('card')) return;
-      // The name card keeps just the name; contact, billing and people fold away.
-      if (card.querySelector(':scope > .client-name')) {
-        const rest = [...card.children].filter(el => !el.classList.contains('client-name'));
-        if (!rest.length) return;
-        const d = document.createElement('details');
-        d.className = 'sect'; d.dataset.sect = 'contact'; if (_openSects.has('contact')) d.open = true;
-        d.innerHTML = '<summary>Contact, billing &amp; people</summary><div class="sect-body"></div>';
-        rest.forEach(el => d.lastChild.appendChild(el));
-        const first = d.lastChild.querySelector('.sec-title'); if (first) first.style.marginTop = '4px';
-        card.style.padding = '18px 22px'; card.style.marginBottom = '12px';
-        card.after(d);
-        return;
-      }
-      const head = card.querySelector(':scope > .sec-title');
-      if (!head) return;
-      const key = sectKey(head.childNodes[0] ? head.childNodes[0].textContent : head.textContent) || 'sect-' + i;
-      const d = document.createElement('details');
-      d.className = 'sect'; d.dataset.sect = key; if (card.id) d.id = card.id; card.removeAttribute('id');
-      if (_openSects.has(key)) d.open = true;
-      const sum = document.createElement('summary');
-      sum.innerHTML = head.innerHTML;
-      // Buttons in a heading (e.g. 7d / 14d / 30d) work without folding the section.
-      sum.addEventListener('click', (e) => { if (e.target.closest('button,select,input,a')) e.preventDefault(); });
-      const n = card.querySelectorAll(':scope > .task').length;
-      if (n) sum.insertAdjacentHTML('beforeend', ` <span class="sect-n">${n}</span>`);
-      head.remove();
-      const body = document.createElement('div'); body.className = 'sect-body';
-      while (card.firstChild) body.appendChild(card.firstChild);
-      d.appendChild(sum); d.appendChild(body);
-      card.replaceWith(d);
-    });
-  }
-
   // Manual Billing (the default): Mission Control drafts an invoice 7 days
   // before each payment date and the VA is reminded to send it. Automatic
   // Billing: the card on their Stripe management subscription is charged on
@@ -4617,109 +4629,117 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
     const notes = (d.notes || []).map(n => `
       <div class="note">${esc(n.body)}<div class="note-meta">${esc(n.author_name || 'Unknown')} · ${fmtDate(n.created_at)}</div></div>`).join('') || '<div class="muted" id="noNotes">No notes yet.</div>';
 
-    $('detailBody').innerHTML = `
-      <div class="card">
-        <div class="client-name" style="font-size:18px;display:flex;align-items:center;gap:8px;flex-wrap:wrap">${esc(c.name || '(no name)')} ${testBadge(cache)} ${cache.client_kind === 'website' ? '<span class="badge">Website</span>' : planBadge(c.plan)} ${isNew48(cache) ? '<span class="badge new">New</span>' : ''}
-          ${(_realAdmin || _me.is_ops) ? `<label class="muted" style="margin-left:auto;font-size:12px;font-weight:500;display:flex;align-items:center;gap:6px">Client type
-            <select id="clientKindSel" style="font-size:12px;padding:5px 28px 5px 10px">
-              <option value="auto"${cache.client_kind === 'website' ? '' : ' selected'}>${c.plan === 'managed' ? 'Managed' : (c.plan === 'ppl' || c.plan === 'ppl_managed') ? 'Pay per lead' : 'From their plan'}</option>
-              <option value="website"${cache.client_kind === 'website' ? ' selected' : ''}>Website</option>
-            </select></label>` : ''}</div>
-        <div class="sec-title">Contact</div>
-        <div class="kv"><span class="k">Company email</span><span>${c.email ? `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>` : '-'}</span></div>
-        <div class="kv"><span class="k">Company phone</span><span>${esc(c.phone || '-')}</span></div>
-        <div class="kv"><span class="k">Website</span><span>${c.domain ? `<a href="${esc(c.domain)}" target="_blank" rel="noopener">${esc(c.domain)}</a>` : '-'}</span></div>
-        ${billingSummary(cache)}
-        <div class="sec-title">People</div>
-        ${contacts}
-      </div>
-
-      ${iCan('calls_make') ? `<div class="card">
-        <div class="sec-title" style="margin-top:0">Call this client</div>
-        <p class="muted" style="margin:0 0 12px;font-size:12px">
-          Your own mobile rings first. Answer it and we connect you — they see the QuoteLeads number.
-        </p>
-        ${callRows}
-        <div class="sec-title">Recent calls</div>
-        <div id="callStatus" class="muted" style="font-size:12.5px">Loading calls…</div>
-        <div id="callList"></div>
-      </div>` : ''}
-
-      <div class="card">
-        <div class="sec-title" style="margin-top:0">Tasks</div>
-        ${introRow}${tasksHtml}
-      </div>
-
-      ${iCan('sms_send') ? `<div class="card">
-        <div class="sec-title" style="margin-top:0">Texts</div>
-        <div id="smsThread" style="max-height:340px;overflow-y:auto;padding:2px"></div>
-        <div class="muted" id="smsThreadStatus" style="font-size:12px">Loading texts…</div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:10px">
-          ${smsTargetPicker}
-          <textarea id="smsInput" rows="2" placeholder="Write a text…" style="flex:2;min-width:220px"></textarea>
-          <button class="btn btn-p" id="smsSendBtn" type="button">Send</button>
-        </div>
-      </div>` : ''}
-
-      <div id="fulfilHost">${fulfilSectionHtml()}</div>
-      ${mayRun('creatives') ? '<div id="studioHost"></div>' : ''}
-      ${mayRun('creatives') ? '<div id="lpHost"></div>' : ''}
-
-      <div class="card">
-        <div class="sec-title" style="margin-top:0">Business information</div>
-        ${dfyHtml}
-      </div>
-
-      ${isManaged ? `
-      <div class="card">
-        <div class="sec-title" style="margin-top:0">Preview links to send</div>
-        <div id="plDrop" class="dropzone">
-          <div>📎 Drag &amp; drop screenshots here, or <label class="dz-browse">browse<input id="plFile" type="file" accept="image/*" multiple hidden></label></div>
-          <div class="muted" style="font-size:11px;margin-top:4px" id="plUpStatus">PNG / JPG / GIF / WEBP, up to 10 MB each</div>
-        </div>
-        <div style="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0">
-          <select id="plKind"><option value="link">Link</option><option value="image">Image URL</option></select>
-          <input id="plUrl" type="text" placeholder="…or paste a link/image URL" style="flex:2;min-width:160px">
-          <input id="plLabel" type="text" placeholder="Label (optional)" style="flex:1;min-width:110px">
-          <button class="btn btn-p" id="plAddBtn" type="button">Add</button>
-        </div>
-        <div id="plList"></div>
-      </div>` : ''}
-
-      ${isManaged ? `<div class="card" id="adsCard">
+    // ── The page: a header card with tabs, and one tab's sections below it. ──
+    // Each tab is one of the sections this page already had; nothing is new,
+    // it is just one place at a time instead of a long column of folds.
+    const initials = String(c.name || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase() || '?';
+    const avHue = [...String(c.name || '')].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) % 360, 120);
+    const subLine = [p.industry, p.service_location].filter(Boolean).map(String).join(' · ');
+    const tabs = [
+      ['tasks', 'Tasks', `
+        <div class="card"><div class="sec-title" style="margin-top:0">Tasks</div>
+          ${(introRow + tasksHtml).trim() || '<div class="muted">Nothing to do for this client right now.</div>'}</div>`],
+      ['contact', 'Contact', `
+        <div class="card">
+          <div class="sec-title" style="margin-top:0">Contact</div>
+          <div class="kv"><span class="k">Company email</span><span>${c.email ? `<a href="mailto:${esc(c.email)}">${esc(c.email)}</a>` : '-'}</span></div>
+          <div class="kv"><span class="k">Company phone</span><span>${esc(c.phone || '-')}</span></div>
+          <div class="kv"><span class="k">Website</span><span>${c.domain ? `<a href="${esc(c.domain)}" target="_blank" rel="noopener">${esc(c.domain)}</a>` : '-'}</span></div>
+          ${billingSummary(cache)}
+          <div class="sec-title">People</div>
+          ${contacts}
+        </div>`],
+      ['onboarding', 'Onboarding', `<div id="fulfilHost">${fulfilSectionHtml()}</div>`],
+      ['business', 'Business information', `
+        <div class="card"><div class="sec-title" style="margin-top:0">Business information</div>${dfyHtml}</div>`],
+      ...(mayRun('creatives') || isManaged ? [['creatives', 'Creatives', `
+        ${mayRun('creatives') ? '<div id="studioHost"></div>' : ''}
+        ${isManaged ? `
+        <div class="card">
+          <div class="sec-title" style="margin-top:0">Preview links to send</div>
+          <div id="plDrop" class="dropzone">
+            <div>📎 Drag &amp; drop screenshots here, or <label class="dz-browse">browse<input id="plFile" type="file" accept="image/*" multiple hidden></label></div>
+            <div class="muted" style="font-size:11px;margin-top:4px" id="plUpStatus">PNG / JPG / GIF / WEBP, up to 10 MB each</div>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin:10px 0">
+            <select id="plKind"><option value="link">Link</option><option value="image">Image URL</option></select>
+            <input id="plUrl" type="text" placeholder="…or paste a link/image URL" style="flex:2;min-width:160px">
+            <input id="plLabel" type="text" placeholder="Label (optional)" style="flex:1;min-width:110px">
+            <button class="btn btn-p" id="plAddBtn" type="button">Add</button>
+          </div>
+          <div id="plList"></div>
+        </div>` : ''}`]] : []),
+      ...(mayRun('creatives') ? [['landing', 'Landing page', '<div id="lpHost"></div>']] : []),
+      ...(isManaged ? [['ads', 'Ad account', `<div class="card" id="adsCard">
         <div class="sec-title" style="margin-top:0;display:flex;align-items:center;gap:10px;flex-wrap:wrap">Ad account <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">· live from Meta, to yesterday</span>
           <span class="ads-win" style="margin-left:auto">${[7, 14, 30].map(n => `<button class="btn${n === 7 ? ' on' : ''}" data-ads-days="${n}" type="button">${n}d</button>`).join('')}</span></div>
         <div id="adsFunnel"></div>
         <div id="adsBody"><div class="muted">Loading ad account…</div></div>
-      </div>` : ''}
-
-      ${isManaged ? `<div class="card" id="rptCard">
+      </div>`]] : []),
+      ...(isManaged ? [['reports', 'Reports', `<div class="card" id="rptCard">
         <div class="sec-title" style="margin-top:0">Performance reports <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">· every 30 days from go-live</span></div>
         <div id="rptBody"><div class="muted">Loading reports…</div></div>
-      </div>` : ''}
-
-      <div class="card" id="gtyCard">
-        <div class="sec-title" style="margin-top:0">Guarantee <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">· what they were promised · same record as Mission Control</span></div>
-        <div id="gtyBody"><div class="muted">Loading…</div></div>
-      </div>
-
-      <div class="card" id="mcInvCard">
+      </div>`]] : []),
+      ...(iCan('calls_make') || iCan('sms_send') ? [['calls', iCan('calls_make') && iCan('sms_send') ? 'Calls & texts' : iCan('calls_make') ? 'Calls' : 'Texts', `
+        ${iCan('calls_make') ? `<div class="card">
+          <div class="sec-title" style="margin-top:0">Call this client</div>
+          <p class="muted" style="margin:0 0 12px;font-size:12px">Your own mobile rings first. Answer it and we connect you — they see the QuoteLeads number.</p>
+          ${callRows}
+          <div class="sec-title">Recent calls</div>
+          <div id="callStatus" class="muted" style="font-size:12.5px">Loading calls…</div>
+          <div id="callList"></div>
+        </div>` : ''}
+        ${iCan('sms_send') ? `<div class="card">
+          <div class="sec-title" style="margin-top:0">Texts</div>
+          <div id="smsThread" style="max-height:420px;overflow-y:auto;padding:2px"></div>
+          <div class="muted" id="smsThreadStatus" style="font-size:12px">Loading texts…</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:10px">
+            ${smsTargetPicker}
+            <textarea id="smsInput" rows="2" placeholder="Write a text…" style="flex:2;min-width:220px"></textarea>
+            <button class="btn btn-p" id="smsSendBtn" type="button">Send</button>
+          </div>
+        </div>` : ''}`]] : []),
+      ['invoices', 'Invoices', `<div class="card" id="mcInvCard">
         <div class="sec-title" style="margin-top:0">Invoices <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">· from Mission Control</span></div>
         <div id="mcInvList"></div>
-      </div>
-
-      <div class="card">
-        <div class="sec-title" style="margin-top:0">PPL orders</div>
-        ${ordersHtml}
-      </div>
-
-      <div class="card">
+      </div>`],
+      ['orders', 'PPL orders', `<div class="card"><div class="sec-title" style="margin-top:0">PPL orders</div>${ordersHtml}</div>`],
+      ['guarantee', 'Guarantee', `<div class="card" id="gtyCard">
+        <div class="sec-title" style="margin-top:0">Guarantee <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">· what they were promised · same record as Mission Control</span></div>
+        <div id="gtyBody"><div class="muted">Loading…</div></div>
+      </div>`],
+      ['notes', 'Notes', `<div class="card">
         <div class="sec-title" style="margin-top:0">Notes</div>
         <div id="notesList">${notes}</div>
         <textarea id="noteInput" placeholder="Add an internal note about this client…"></textarea>
         <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button class="btn btn-p" id="addNoteBtn" type="button">Add note</button>
           ${_me.is_admin === true ? '<button class="btn" id="handoverBtn" type="button" title="Write a custom email to the team assigned to this client">Send to CSM</button><span class="muted" id="handoverStatus" style="font-size:12px"></span>' : ''}</div>
-      </div>`;
+      </div>`],
+    ];
+    const taskN = otherTasks.length + (introRow && !cache.intro_email_sent ? 1 : 0);
+    const tabCount = { tasks: taskN ? [taskN, 'warn'] : null, notes: (d.notes || []).length ? [(d.notes || []).length, ''] : null, orders: ((d.orders || []).length + paygRows.length) ? [(d.orders || []).length + paygRows.length, ''] : null };
+
+    $('detailBody').innerHTML = `
+      <div class="ch-card">
+        <div class="ch-top">
+          <div class="ch-av" style="background:hsl(${avHue} 45% 45%)">${esc(initials)}</div>
+          <div class="ch-main">
+            <div class="ch-name">${esc(c.name || '(no name)')} ${testBadge(cache)} ${cache.client_kind === 'website' ? '<span class="badge">Website</span>' : planBadge(c.plan)} ${isNew48(cache) ? '<span class="badge new">New</span>' : ''}</div>
+            ${subLine ? `<div class="ch-sub">${esc(subLine)}</div>` : ''}
+          </div>
+          <div class="ch-acts">
+            ${(_realAdmin || _me.is_ops) ? `<label class="muted" style="font-size:12px;font-weight:500;display:flex;align-items:center;gap:6px">Client type
+              <select id="clientKindSel" style="font-size:12px;padding:5px 28px 5px 10px">
+                <option value="auto"${cache.client_kind === 'website' ? '' : ' selected'}>${c.plan === 'managed' ? 'Managed' : (c.plan === 'ppl' || c.plan === 'ppl_managed') ? 'Pay per lead' : 'From their plan'}</option>
+                <option value="website"${cache.client_kind === 'website' ? ' selected' : ''}>Website</option>
+              </select></label>` : ''}
+          </div>
+        </div>
+        <div class="ctabs" role="tablist">${tabs.map(([k, label]) => `<button class="ctab" type="button" role="tab" data-tab="${k}">${esc(label)}${tabCount[k] ? ` <span class="ctab-n ${tabCount[k][1]}">${tabCount[k][0]}</span>` : ''}</button>`).join('')}</div>
+      </div>
+      ${tabs.map(([k, , body]) => `<div class="ctab-panel" data-panel="${k}" role="tabpanel">${body}</div>`).join('')}`;
+    $('detailBody').querySelectorAll('.ctab').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)));
+    showTab(_ctab);
 
     $('addNoteBtn').addEventListener('click', () => addNote(companyId));
     if ($('handoverBtn')) $('handoverBtn').addEventListener('click', () => openHandover(companyId));
@@ -4731,7 +4751,7 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
     loadMcBilling(companyId);
     if (isManaged) { loadReports(companyId); loadAdStats(companyId, 7); }
     $('detailBody').querySelectorAll('[data-open-rpt]').forEach(b => b.addEventListener('click', () => {
-      const card = $('rptCard'); if (card) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      showTab('reports');
       const d = _rptList && _rptList.reports.find(r => r.status === 'draft'); if (d) openReportModal(d.id);
     }));
     const kindSel = $('clientKindSel');
@@ -4754,7 +4774,7 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
     $('detailBody').querySelectorAll('[data-task-done]').forEach(b => b.addEventListener('click', async () => {
       if (await markTaskDone(companyId, b.dataset.taskDone, b)) openClient(companyId, _cameFromBoard);
     }));
-    $('detailBody').querySelectorAll('[data-new-inv]').forEach(b => b.addEventListener('click', () => $('mcInvCard').scrollIntoView({ behavior: 'smooth', block: 'start' })));
+    $('detailBody').querySelectorAll('[data-new-inv]').forEach(b => b.addEventListener('click', () => showTab('invoices')));
 
     if (iCan('calls_make')) {
       $('detailBody').querySelectorAll('[data-call]').forEach(b =>
@@ -4774,7 +4794,7 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
 
     _detailLinks = extra.links;
     renderPreviewLinksVa(companyId);
-    collapseCards($('detailBody'));
+    setupTabCount();
   }
 
   // ─── Outbound calling ──────────────────────────────────────────────────────
@@ -6080,8 +6100,7 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
       ${rows.map(row).join('') || '<div class="empty" style="padding:12px 0">No active managed clients.</div>'}
       ${off.length ? `<details style="margin-top:12px"><summary class="muted" style="cursor:pointer;font-size:12.5px">Not active in Mission Control (${off.length}): no reports are drafted</summary>${off.map(row).join('')}</details>` : ''}`;
     host.querySelectorAll('[data-rp-open]').forEach(b => b.addEventListener('click', () => {
-      _openSects.add('performance-reports');
-      _sectFor = b.dataset.rpOpen;
+      _ctab = 'reports'; _ctabFor = b.dataset.rpOpen;
       openClient(b.dataset.rpOpen);
     }));
   }
