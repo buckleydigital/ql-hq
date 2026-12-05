@@ -495,6 +495,15 @@ select{cursor:pointer}
 .st-results img{width:100%;aspect-ratio:1;object-fit:contain;background:var(--s2);border-radius:var(--r);border:1px solid var(--bd)}
 .st-ph video{width:100%;height:100%;object-fit:cover;display:block}
 .st-tag{position:absolute;left:4px;bottom:4px;font-size:10px;background:rgba(0,0,0,.65);color:#fff;border-radius:4px;padding:1px 5px}
+.st-pick{position:absolute;left:4px;top:4px;font-size:10.5px;background:rgba(0,0,0,.7);color:#fff;border-radius:4px;padding:2px 6px;display:flex;gap:4px;align-items:center;cursor:pointer}
+.st-pick input{margin:0}
+.vs-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;margin-top:8px}
+.vs-card{border:1px solid var(--bd2);border-radius:var(--r);padding:10px;background:var(--s2);font-size:12px;display:flex;flex-direction:column;gap:6px}
+.vs-card video{width:100%;border-radius:6px;background:#000;max-height:300px}
+.vs-row{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;margin-top:6px}
+.vs-ov{position:fixed;inset:0;background:rgba(0,0,0,.8);z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px}
+.vs-ov .vs-frame{background:#000;overflow:hidden;border-radius:8px}
+.vs-ov iframe{border:0;transform-origin:0 0;display:block}
 .st-src{font-size:12px;color:var(--ink2);margin:-2px 0 8px}
 .st-pol{margin-top:16px;border:1px solid var(--bd2);border-radius:var(--r);padding:12px 14px;background:var(--s2)}
 .st-pol.bad{border-color:var(--red)}
@@ -1983,13 +1992,17 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
     host.innerHTML = sect('studio', 'Creative studio <span class="muted">· loading…</span>', '');
     const { ok, data } = await aiApi({ action: 'creative_state', company_id: companyId });
     if (!ok) { host.innerHTML = sect('studio', 'Creative studio', `<div class="empty">${esc(data.error || 'Could not load the creative studio.')}</div>`); return; }
-    const prevSizes = _studio && _studio.companyId === companyId ? _studio.sizes : null;
+    const same = _studio && _studio.companyId === companyId;
+    const prevSizes = same ? _studio.sizes : null;
     _studio = {
       companyId, ...data,
       sizes: prevSizes || STUDIO_SIZES.map(s => ({ ...s, on: !!s.on })),
       count: 3, results: [],
+      packVideos: same ? (_studio.packVideos || []) : [],
+      vs: same ? _studio.vs : null,
     };
     renderStudio();
+    loadVideoStudio();
     loadRounds();
     loadCampaign();
   }
@@ -2048,10 +2061,14 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
             ? `<video src="${esc(p.url)}" muted playsinline preload="metadata"></video>`
             : `<img src="${esc(p.url)}" alt="">`}
             ${p.source !== 'team' || p.kind === 'video' ? `<span class="st-tag">${[p.source === 'client' ? 'Client' : p.source === 'stock' ? 'Stock' : p.source === 'ai' ? 'AI image' : '', p.kind === 'video' ? 'Video' : ''].filter(Boolean).join(' · ')}</span>` : ''}
+            ${p.kind === 'video' ? `<label class="st-pick" title="Put this video in the next preview pack (optional)"><input type="checkbox" data-st-vid="${esc(p.id)}"${(st.packVideos || []).includes(p.id) ? ' checked' : ''}> In pack</label>` : ''}
             <button type="button" data-st-del="${esc(p.id)}" title="Remove">×</button></div>`).join('')}
           <label class="st-ph st-add">+ Add photos<input type="file" accept="image/png,image/jpeg,image/webp" multiple data-st-up="photo" hidden></label>
         </div>
         ${st.media_ready ? `<div style="margin-top:8px"><button class="btn btn-sm" id="stAddStock" type="button">Add stock for ${esc((st.trades || []).join(', ') || 'their trade')}</button></div>` : ''}
+        ${videos.length ? `<div class="muted" style="font-size:11.5px;margin-top:6px">Videos are optional in preview packs: tick <b>In pack</b> on up to 3 to include them. ${(st.packVideos || []).length ? `<b>${(st.packVideos || []).length} ticked.</b>` : 'None ticked, so the pack is images only.'}</div>` : ''}
+
+        <div id="stVideoHost"></div>
 
         <div class="st-h">Sizes</div>
         <div class="st-sizes">${sizeChips}
@@ -2123,6 +2140,7 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
       </div>`);
     wireStudio();
     wireLook();
+    renderVideoStudio();
     renderRounds();
     renderCampaign();
     if (st.can_manage_stock && _stock.open) renderStock();
@@ -2251,6 +2269,14 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
   function wireStudio() {
     const host = $('studioHost'), st = _studio, cid = st.companyId;
     host.querySelectorAll('[data-st-up]').forEach(inp => inp.addEventListener('change', () => studioUpload(inp.dataset.stUp, [...inp.files])));
+    host.querySelectorAll('[data-st-vid]').forEach(inp => inp.addEventListener('change', () => {
+      const id = inp.dataset.stVid, list = new Set(st.packVideos || []);
+      if (inp.checked) {
+        if (list.size >= 3) { inp.checked = false; return alert('Up to 3 videos in a pack.'); }
+        list.add(id);
+      } else list.delete(id);
+      st.packVideos = [...list]; renderStudio();
+    }));
     host.querySelectorAll('[data-st-del]').forEach(b => b.addEventListener('click', async () => {
       const item = (st.assets || []).find(a => a.id === b.dataset.stDel);
       const what = item && item.source === 'client' ? 'This removes the file the client uploaded. Remove it?'
@@ -2560,13 +2586,105 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
         if (!confirm(`${p.must_fix_open} line${p.must_fix_open === 1 ? '' : 's'} still break${p.must_fix_open === 1 ? 's' : ''} an ad rule and couldn't be rewritten automatically (listed under "Ad rules check").\n\nDraw the ads anyway? You'll see them in Meta's previews before anything is sent, and can build again after fixing the copy.`)) return;
       }
       studioStatus('Setting up the round…');
-      r = await roundsApi({ action: 'start', company_id: cid });
+      r = await roundsApi({ action: 'start', company_id: cid, video_ids: (st.packVideos || []).filter(id => (st.assets || []).some(a => a.id === id && a.kind === 'video')) });
       if (!r.ok) return fail('Preview round', r);
       await finishRound(r.data.round);
     } finally {
       // The studio may have re-rendered, so look the buttons up again.
       [$('stPack'), $('stGo'), $('stRemake')].forEach(b => b && (b.disabled = false));
     }
+  }
+
+  // ── AI videos (HyperFrames) ──
+  // Optional, never automatic. Claude writes an animated video from the
+  // client's logo, photos and brief; the team watches it here for free (the
+  // same HTML plays in a frame), then renders it to MP4 with HeyGen. A
+  // finished video joins the library above, where it can be ticked into a pack.
+  const videoApi = (body) => fnApi('video-studio', body);
+  const VS_STATUS = { writing: 'Writing…', ready: 'Written: preview it, then render', rendering: 'Rendering the MP4…', done: 'Ready: in the library above', failed: 'Failed' };
+  let _vsTimer = null;
+
+  async function loadVideoStudio() {
+    if (!_studio) return;
+    const cid = _studio.companyId;
+    const { ok, data } = await videoApi({ action: 'state', company_id: cid });
+    if (!_studio || _studio.companyId !== cid) return;
+    const before = (_studio.vs && _studio.vs.videos || []).filter(v => v.status === 'done').length;
+    _studio.vs = ok ? data : { videos: [], error: data.error };
+    renderVideoStudio();
+    // A render that just finished added a video to the library: reload it.
+    const after = (_studio.vs.videos || []).filter(v => v.status === 'done').length;
+    if (after > before && before >= 0 && _studio.vsLoaded) loadStudio(cid);
+    _studio.vsLoaded = true;
+    clearTimeout(_vsTimer);
+    if ((_studio.vs.videos || []).some(v => v.status === 'writing' || v.status === 'rendering')) {
+      _vsTimer = setTimeout(() => { if (_studio && _studio.companyId === cid && $('stVideoHost')) loadVideoStudio(); }, 8000);
+    }
+  }
+
+  function renderVideoStudio() {
+    const host = $('stVideoHost');
+    if (!host || !_studio) return;
+    const vs = _studio.vs;
+    const list = (vs && vs.videos) || [];
+    host.innerHTML = `
+      <div class="st-h" style="margin-top:16px">AI videos <span class="muted" style="font-weight:400;text-transform:none;letter-spacing:0">· optional · animated from their logo, photos and brief</span></div>
+      ${vs && vs.error ? `<div class="muted" style="font-size:12px;color:var(--red,#b42318)">${esc(vs.error)}</div>` : ''}
+      ${vs && vs.render_ready === false ? `<div class="muted" style="font-size:11.5px">You can write and preview videos now. Rendering to MP4 needs a HeyGen API key (<b>HEYGEN_API_KEY</b>) in Supabase first.</div>` : ''}
+      <div class="vs-row">
+        <label style="font-size:12px">Format<br><select id="vsShape"><option value="story">9:16 Stories / Reels</option><option value="feed">4:5 Feed</option></select></label>
+        <label style="font-size:12px">Length<br><select id="vsSecs">${[10, 15, 20, 30].map(n => `<option value="${n}"${n === 15 ? ' selected' : ''}>${n} seconds</option>`).join('')}</select></label>
+        <label style="font-size:12px;flex:1;min-width:200px">Note for this video (optional)<br><input type="text" id="vsNote" maxlength="1500" placeholder="e.g. Lead with the battery offer, show the install photo" style="width:100%"></label>
+        <button class="btn btn-sm btn-p" id="vsWrite" type="button">Write a video</button>
+      </div>
+      ${list.length ? `<div class="vs-list">${list.map(v => `
+        <div class="vs-card" data-vs="${esc(v.id)}">
+          <div><b>${v.shape === 'feed' ? '4:5' : '9:16'} · ${v.seconds}s</b> <span class="muted">· ${esc(VS_STATUS[v.status] || v.status)}${v.render_status && v.status === 'rendering' ? ` (${esc(v.render_status)})` : ''}</span></div>
+          ${v.status === 'done' && v.video_url ? `<video src="${esc(v.video_url)}" controls muted playsinline preload="metadata"></video>` : ''}
+          ${v.summary ? `<div class="muted">${esc(v.summary)}</div>` : ''}
+          ${v.note ? `<div class="muted"><i>Note:</i> ${esc(v.note)}</div>` : ''}
+          ${v.error ? `<div style="color:var(--red,#b42318)">${esc(v.error)}</div>` : ''}
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            ${v.html ? `<button class="btn btn-sm" type="button" data-vs-act="preview">Preview</button>` : ''}
+            ${v.html && v.status !== 'rendering' && v.status !== 'done' ? `<button class="btn btn-sm btn-p" type="button" data-vs-act="render"${vs.render_ready === false ? ' disabled title="Add HEYGEN_API_KEY in Supabase first"' : ''}>Render MP4</button>` : ''}
+            ${v.status !== 'writing' && v.status !== 'rendering' ? `<button class="btn btn-sm" type="button" data-vs-act="delete">Remove</button>` : ''}
+          </div>
+          <div class="muted" style="font-size:11px">${esc(v.created_by_name || '')} · ${new Date(v.created_at).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</div>
+        </div>`).join('')}</div>` : (vs ? '<div class="muted" style="font-size:12px;margin-top:6px">No AI videos yet.</div>' : '<div class="muted" style="font-size:12px;margin-top:6px">Loading…</div>')}`;
+    const cid = _studio.companyId;
+    $('vsWrite').addEventListener('click', async (e) => {
+      e.target.disabled = true;
+      const { ok, data } = await videoApi({ action: 'write', company_id: cid, shape: $('vsShape').value, seconds: +$('vsSecs').value, note: $('vsNote').value });
+      if (!ok) { e.target.disabled = false; return alert(data.error || 'Could not start the video.'); }
+      loadVideoStudio();
+    });
+    host.querySelectorAll('[data-vs-act]').forEach(b => b.addEventListener('click', async () => {
+      const id = b.closest('[data-vs]').dataset.vs;
+      const v = list.find(x => x.id === id);
+      if (!v) return;
+      if (b.dataset.vsAct === 'preview') return previewVideo(v);
+      if (b.dataset.vsAct === 'delete' && !confirm(v.status === 'done' ? 'Remove this from the list? The MP4 stays in their library.' : 'Remove this video?')) return;
+      b.disabled = true;
+      const { ok, data } = await videoApi({ action: b.dataset.vsAct, company_id: cid, id });
+      if (!ok) { b.disabled = false; return alert(data.error || 'That didn\'t work.'); }
+      loadVideoStudio();
+    }));
+  }
+
+  // Plays the composition in a frame, scaled to fit, looping. The same HTML is
+  // what HeyGen renders, so this is what the MP4 will look like.
+  function previewVideo(v) {
+    const w = 1080, h = v.shape === 'feed' ? 1350 : 1920;
+    const scale = Math.min((window.innerHeight - 120) / h, (window.innerWidth - 40) / w, 0.5);
+    const play = `<script>addEventListener('load',function(){var t=(window.__timelines||{}).main;if(!t)return;t.eventCallback('onComplete',function(){setTimeout(function(){t.restart()},800)});t.play(0)});<\/script>`;
+    const ov = document.createElement('div');
+    ov.className = 'vs-ov';
+    ov.innerHTML = `<div class="vs-frame" style="width:${Math.round(w * scale)}px;height:${Math.round(h * scale)}px"><iframe sandbox="allow-scripts" title="Video preview" style="width:${w}px;height:${h}px;transform:scale(${scale})"></iframe></div>
+      <div><button class="btn btn-sm" type="button" data-x>Close</button></div>`;
+    ov.querySelector('iframe').srcdoc = String(v.html || '').replace('</body>', play + '</body>');
+    ov.querySelector('[data-x]').onclick = () => ov.remove();
+    ov.addEventListener('click', (e) => { if (e.target === ov) ov.remove(); });
+    document.body.appendChild(ov);
   }
 
   // ── Preview rounds ──
