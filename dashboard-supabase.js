@@ -2167,13 +2167,26 @@ async function renderLeadBill(lead, view = "lead") {
     const { data } = await sb.from("leads").select("metadata").eq("id", lead.id).maybeSingle();
     meta = data?.metadata;
   }
-  const bill = meta && meta.bill;
-  if (!bill || !bill.path) return;
+  const files = leadAttachments(meta);
+  if (!files.length) return;
   // A different lead may have been opened while we were fetching.
   if (document.getElementById(ids.idInput)?.value !== lead.id) return;
 
-  _billPaths[view] = bill.path;
-  if (nameEl) nameEl.textContent = bill.filename || "Attachment";
+  _billPaths[view] = files[0].path;
+  if (nameEl) {
+    // One file: its name, opened by the button. Several (a landing page
+    // upload of a few photos): each name opens its own file.
+    if (files.length === 1) nameEl.textContent = files[0].filename || "Attachment";
+    else {
+      nameEl.innerHTML = files.map((f, i) =>
+        `<a href="#" data-lead-file="${i}" style="color:inherit;text-decoration:underline">${esc(f.filename || "File")}</a>`
+      ).join(" · ");
+      nameEl.querySelectorAll("[data-lead-file]").forEach((a) => a.addEventListener("click", (e) => {
+        e.preventDefault();
+        openLeadFile(files[Number(a.dataset.leadFile)].path);
+      }));
+    }
+  }
   section?.classList.remove("hidden");
 }
 
@@ -3632,10 +3645,14 @@ let filesPage = 0;
 let _filesSearchBound = false;
 
 function leadAttachments(meta) {
-  if (!meta?.bill?.path) return [];
-  const t = String(meta.bill.content_type || "");
-  const kind = t === "application/pdf" ? "PDF" : t.startsWith("image/") ? "Image" : "File";
-  return [{ ...meta.bill, kind }];
+  // metadata.files (landing pages: one or more files) or metadata.bill (a
+  // client funnel's single bill; landing pages also set it to their first file).
+  const list = Array.isArray(meta?.files) && meta.files.length ? meta.files : meta?.bill?.path ? [meta.bill] : [];
+  return list.filter((f) => f && f.path).map((f) => {
+    const t = String(f.content_type || "");
+    const kind = t === "application/pdf" ? "PDF" : t.startsWith("image/") ? "Image" : "File";
+    return { ...f, kind };
+  });
 }
 
 function fmtFileSize(bytes) {

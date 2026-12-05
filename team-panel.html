@@ -475,6 +475,15 @@ select{cursor:pointer}
 .st-prompt summary{cursor:pointer;font-size:12.5px;color:var(--ink2)}
 .st-prompt textarea{margin-top:8px;font-family:var(--mono);font-size:12px}
 .st-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:14px}
+.lp-info{font-size:12.5px;line-height:1.6;padding:8px 10px;border:1px solid var(--bd2);border-radius:var(--r);background:var(--s2);margin-bottom:12px}
+.lp-page{border:1px solid var(--bd2);border-radius:var(--r);padding:12px;margin-bottom:12px}
+.lp-head{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.lp-head input[type=text]{flex:1;min-width:160px;font-weight:600}
+.lp-toggle{display:inline-flex;gap:5px;align-items:center;font-size:12px;cursor:pointer}
+.lp-err{margin-top:8px;font-size:12px;color:#b42318}
+.lp-edit{margin-top:10px}
+.lp-edit textarea{width:100%;font-family:var(--mono);font-size:11.5px}
+.lp-brief{white-space:pre-wrap;font-size:11.5px;font-family:var(--mono);max-height:260px;overflow:auto;margin-top:8px}
 .st-var{display:flex;gap:6px;align-items:center;margin-bottom:6px;flex-wrap:wrap}
 .st-var input{flex:1;min-width:140px}
 .st-n{width:20px;color:var(--ink3);font-size:12px}
@@ -1668,6 +1677,220 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
     } finally {
       btn.disabled = false; btn.textContent = label;
     }
+  }
+
+  // ─── Landing pages ────────────────────────────────────────────────────────
+  // A survey funnel page for this client, in any industry, written by Claude
+  // (landing-pages) from their onboarding brief, logo and photos and the house
+  // landing page direction (editable here, for every client). The page's form,
+  // file uploads and their Meta Pixel are added when it is exported, and its
+  // leads and files go straight into QuoteLeadsHQ (landing-intake): no client
+  // database. Download the HTML and host it like es-funnels.
+  const lpApi = (body) => fnApi('landing-pages', body);
+  let _lp = null;           // { companyId, ...state }
+  let _lpPoll = null;
+  const _lpOpen = new Set(); // pages whose HTML editor is open
+
+  async function loadLanding(companyId) {
+    const host = $('lpHost');
+    if (!host) return;
+    if (!_lp || _lp.companyId !== companyId) host.innerHTML = sect('landing', 'Landing page <span class="muted">· loading…</span>', '');
+    const { ok, data } = await lpApi({ action: 'state', company_id: companyId });
+    if (!$('lpHost')) return;
+    if (!ok) { host.innerHTML = sect('landing', 'Landing page', `<div class="empty">${esc(data.error || 'Could not load landing pages.')}</div>`); return; }
+    _lp = { companyId, ...data };
+    renderLanding();
+    clearTimeout(_lpPoll);
+    if ((_lp.pages || []).some(p => p.status === 'generating')) {
+      _lpPoll = setTimeout(() => { if (_lp && _lp.companyId === companyId && $('lpHost')) loadLanding(companyId); }, 6000);
+    }
+  }
+
+  function lpStatus(p) {
+    if (p.status === 'generating') return '<span class="badge other">Writing… (a few minutes)</span>';
+    if (p.status === 'failed') return '<span class="badge" style="background:#fdecec;color:#b42318">Failed</span>';
+    if (p.status === 'ready') return p.active ? '<span class="badge managed">Live intake on</span>' : '<span class="badge other">Intake off</span>';
+    return '<span class="badge other">Not written yet</span>';
+  }
+
+  function renderLanding() {
+    const host = $('lpHost');
+    if (!host || !_lp) return;
+    const st = _lp, pages = st.pages || [];
+    const pixel = st.pixel_id
+      ? `Meta Pixel <b>${esc(st.pixel_id)}</b> is baked into every export.`
+      : '<b style="color:#b42318">No Meta Pixel on file</b> for this client, so pages export without one. Connect their dataset under closed sales (Meta) first.';
+    const media = `${st.has_logo ? 'Logo ✓' : '<b>No logo</b>'} · ${st.photo_count} photo${st.photo_count === 1 ? '' : 's'} <span class="muted">(from the creative studio library)</span>`;
+
+    const pageHtml = (p) => {
+      const busy = p.status === 'generating';
+      return `<div class="lp-page" data-lp="${esc(p.id)}">
+        <div class="lp-head">
+          <input type="text" data-lp-f="name" value="${esc(p.name)}" maxlength="100" title="Page name (just for us)">
+          ${lpStatus(p)}
+          <label class="lp-toggle" title="Off stops this page taking leads, wherever it is hosted"><input type="checkbox" data-lp-f="active"${p.active ? ' checked' : ''}> Taking leads</label>
+        </div>
+        <div class="st-row">
+          <div class="st-block" style="flex:1">
+            <div class="st-h">Lead source <span class="muted" style="font-weight:400;text-transform:none;letter-spacing:0">· shown on each lead</span></div>
+            <input type="text" data-lp-f="lead_source" value="${esc(p.lead_source)}" maxlength="100" style="width:100%">
+          </div>
+          <div class="st-block" style="flex:0 0 auto">
+            <div class="st-h">File upload</div>
+            <select data-lp-f="file_upload">
+              ${[['auto', 'If it helps them quote'], ['on', 'Always (bill / photos)'], ['off', 'Never']].map(([v, l]) => `<option value="${v}"${p.file_upload === v ? ' selected' : ''}>${l}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+        <div class="st-h">Note for this page <span class="muted" style="font-weight:400;text-transform:none;letter-spacing:0">(optional, wins over the house direction)</span></div>
+        <textarea data-lp-f="note" rows="2" placeholder="e.g. Victoria only, postcodes 3000-3999. Push the $500 off offer. Homeowners only.">${esc(p.note || '')}</textarea>
+        ${p.status === 'failed' && p.error ? `<div class="lp-err">${esc(p.error)}</div>` : ''}
+        ${p.notes_for_team ? `<div class="muted" style="font-size:12px;margin-top:6px"><b>Notes:</b> ${esc(p.notes_for_team)}</div>` : ''}
+        <div class="st-actions">
+          <button class="btn btn-p btn-sm" data-lp-act="generate" type="button"${busy ? ' disabled' : ''}>${p.status === 'ready' ? 'Rewrite page' : 'Write page'}</button>
+          ${p.status === 'ready' || (p.generated_at && !busy) ? `
+            <button class="btn btn-sm" data-lp-act="preview" type="button" title="Opens a copy that sends nothing">Preview</button>
+            <button class="btn btn-sm" data-lp-act="download" type="button">Download HTML</button>
+            <button class="btn btn-sm" data-lp-act="copy" type="button">Copy HTML</button>
+            <button class="btn btn-sm" data-lp-act="edit" type="button">Edit HTML</button>
+            <button class="btn btn-sm" data-lp-act="undo" type="button" title="Back to the version before the last write or edit">Undo</button>` : ''}
+          <button class="btn btn-sm" data-lp-act="delete" type="button" style="margin-left:auto">Delete</button>
+          <span class="muted" data-lp-status style="font-size:12px">${p.generated_at ? `Written ${esc(fmtDate(p.generated_at))}${p.generated_by ? ' by ' + esc(p.generated_by) : ''}` : ''}</span>
+        </div>
+        ${_lpOpen.has(p.id) ? `<div class="lp-edit">
+          <textarea data-lp-html rows="16" spellcheck="false">Loading…</textarea>
+          <div class="muted" style="font-size:11.5px;margin:4px 0 8px">The page as written, before the form script, Pixel and image links are added. Keep the form markup (ql-form, ql-step, ql-consent, the submit button) or the save is refused.</div>
+          <button class="btn btn-sm btn-p" data-lp-act="save_html" type="button">Save HTML</button>
+          <button class="btn btn-sm" data-lp-act="close_edit" type="button">Close</button>
+        </div>` : ''}
+      </div>`;
+    };
+
+    host.innerHTML = sect('landing', `Landing page <span class="muted">· survey funnel from their onboarding, leads and files straight into QuoteLeadsHQ</span>`, `
+      <div class="st">
+        <div class="lp-info">${pixel}<br>${media}</div>
+        ${pages.length ? pages.map(pageHtml).join('') : '<div class="muted" style="font-size:12.5px;margin:6px 0 10px">No landing page for this client yet.</div>'}
+        <button class="btn btn-sm" id="lpNew" type="button">+ New landing page</button>
+
+        <details class="st-prompt" data-prompt="landing">
+          <summary>Landing page direction ${st.prompt_is_default ? '<span class="muted">(default)</span>' : '<span class="muted">(customised)</span>'}</summary>
+          <textarea id="lpPrompt" rows="16">${esc(st.prompt || '')}</textarea>
+          <div class="muted" style="font-size:11.5px;margin:4px 0 8px">The saved prompt every page is written from, for every client and industry. The fixed rules (never invent a fact, the form markup, no scripts, no dashes) always apply on top, and the Pixel and lead capture are added in code.</div>
+          <button class="btn btn-sm btn-p" id="lpSavePrompt" type="button">Save direction</button>
+          <button class="btn btn-sm" id="lpResetPrompt" type="button">Reset to default</button>
+        </details>
+        <details class="st-prompt">
+          <summary>The brief Claude is given</summary>
+          <pre class="lp-brief">${esc(st.brief || '')}</pre>
+        </details>
+      </div>`);
+    wireLanding();
+    _lpOpen.forEach(id => loadLandingHtml(id));
+  }
+
+  async function loadLandingHtml(pageId) {
+    const { ok, data } = await lpApi({ action: 'get', company_id: _lp.companyId, page_id: pageId });
+    const ta = $('lpHost') && $('lpHost').querySelector(`[data-lp="${pageId}"] [data-lp-html]`);
+    if (ta) ta.value = ok ? (data.page.html || '') : (data.error || 'Could not load the HTML.');
+  }
+
+  async function exportLanding(pageId, preview) {
+    const { ok, data } = await lpApi({ action: 'export', company_id: _lp.companyId, page_id: pageId, preview });
+    if (!ok) { alert(data.error || 'Could not export the page.'); return null; }
+    return data;
+  }
+
+  function wireLanding() {
+    const host = $('lpHost'), cid = _lp.companyId;
+    const pageOf = (el) => el.closest('[data-lp]').dataset.lp;
+    const say = (el, t) => { const s = el.closest('[data-lp]').querySelector('[data-lp-status]'); if (s) s.textContent = t; };
+    const update = async (pageId, patch) => {
+      const { ok, data } = await lpApi({ action: 'update', company_id: cid, page_id: pageId, ...patch });
+      if (!ok) { alert(data.error || 'Could not save.'); return false; }
+      const i = _lp.pages.findIndex(p => p.id === pageId);
+      if (i >= 0) _lp.pages[i] = { ..._lp.pages[i], ...data.page };
+      return true;
+    };
+
+    host.querySelectorAll('[data-lp-f]').forEach(el => el.addEventListener('change', async () => {
+      const f = el.dataset.lpF, v = el.type === 'checkbox' ? el.checked : el.value;
+      if (f === 'active' && !v && !confirm('Stop this page taking leads? Anyone who fills it in will be told it is no longer taking enquiries.')) { el.checked = true; return; }
+      if (await update(pageOf(el), { [f]: v })) { say(el, 'Saved.'); if (f === 'active') renderLanding(); }
+    }));
+
+    host.querySelectorAll('[data-lp-act]').forEach(btn => btn.addEventListener('click', async () => {
+      const pageId = pageOf(btn), act = btn.dataset.lpAct, card = btn.closest('[data-lp]');
+      if (act === 'generate') {
+        const p = _lp.pages.find(x => x.id === pageId);
+        if (p.status === 'ready' && !confirm('Rewrite this page from scratch? The current version is kept for Undo.')) return;
+        btn.disabled = true; say(btn, 'Starting…');
+        const { ok, data } = await lpApi({ action: 'generate', company_id: cid, page_id: pageId,
+          note: card.querySelector('[data-lp-f="note"]').value, file_upload: card.querySelector('[data-lp-f="file_upload"]').value });
+        if (!ok) { btn.disabled = false; say(btn, ''); return alert(data.error || 'Could not start.'); }
+        loadLanding(cid);
+      } else if (act === 'preview') {
+        // In a sandboxed frame, so the page never runs with the panel's own
+        // origin (and its login) and the preview copy sends nothing anyway.
+        const win = window.open('', '_blank');
+        if (!win) return alert('Allow pop-ups for the panel to preview.');
+        const d = await exportLanding(pageId, true);
+        if (!d) { win.close(); return; }
+        win.document.title = 'Preview · ' + (card.querySelector('[data-lp-f="name"]').value || 'Landing page');
+        win.document.body.style.margin = '0';
+        const fr = win.document.createElement('iframe');
+        fr.setAttribute('sandbox', 'allow-scripts allow-forms');
+        fr.style.cssText = 'border:0;width:100vw;height:100vh;display:block';
+        fr.srcdoc = d.html;
+        win.document.body.appendChild(fr);
+      } else if (act === 'download' || act === 'copy') {
+        const d = await exportLanding(pageId, false);
+        if (!d) return;
+        if (!d.pixel_id && !confirm('This client has no Meta Pixel on file, so this page has none. Continue anyway?')) return;
+        if (act === 'copy') {
+          try { await navigator.clipboard.writeText(d.html); say(btn, 'Copied. Paste it in as index.html.'); }
+          catch { alert('Could not copy. Use Download instead.'); }
+        } else {
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(new Blob([d.html], { type: 'text/html' }));
+          a.download = d.filename || 'index.html';
+          document.body.appendChild(a); a.click(); a.remove();
+          say(btn, 'Downloaded. Rename it index.html when you host it.');
+        }
+      } else if (act === 'edit') {
+        _lpOpen.add(pageId); renderLanding();
+      } else if (act === 'close_edit') {
+        _lpOpen.delete(pageId); renderLanding();
+      } else if (act === 'save_html') {
+        const html = card.querySelector('[data-lp-html]').value;
+        if (await update(pageId, { html })) { _lpOpen.delete(pageId); renderLanding(); }
+      } else if (act === 'undo') {
+        if (!confirm('Go back to the version before the last write or edit?')) return;
+        const { ok, data } = await lpApi({ action: 'undo', company_id: cid, page_id: pageId });
+        if (!ok) return alert(data.error || 'Could not undo.');
+        loadLanding(cid);
+      } else if (act === 'delete') {
+        if (!confirm('Delete this landing page? It stops taking leads straight away, wherever it is hosted. Leads already in stay.')) return;
+        const { ok, data } = await lpApi({ action: 'delete', company_id: cid, page_id: pageId });
+        if (!ok) return alert(data.error || 'Could not delete.');
+        _lpOpen.delete(pageId); loadLanding(cid);
+      }
+    }));
+
+    $('lpNew').addEventListener('click', async () => {
+      const { ok, data } = await lpApi({ action: 'create', company_id: cid });
+      if (!ok) return alert(data.error || 'Could not create a page.');
+      loadLanding(cid);
+    });
+    const savePrompt = async (text) => {
+      const { ok, data } = await lpApi({ action: 'save_prompt', prompt: text });
+      if (!ok) return alert(data.error || 'Could not save it.');
+      _lp.prompt = text.trim() || _lp.default_prompt;
+      _lp.prompt_is_default = data.prompt_is_default;
+      renderLanding();
+      const d = $('lpHost').querySelector('.st-prompt[data-prompt="landing"]'); if (d) d.open = true;
+    };
+    $('lpSavePrompt').addEventListener('click', () => savePrompt($('lpPrompt').value));
+    $('lpResetPrompt').addEventListener('click', () => { if (confirm('Go back to the default landing page direction?')) savePrompt(''); });
   }
 
   // ─── Creative studio ──────────────────────────────────────────────────────
@@ -4360,6 +4583,7 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
 
       <div id="fulfilHost">${fulfilSectionHtml()}</div>
       ${mayRun('creatives') ? '<div id="studioHost"></div>' : ''}
+      ${mayRun('creatives') ? '<div id="lpHost"></div>' : ''}
 
       <div class="card">
         <div class="sec-title" style="margin-top:0">Business information</div>
@@ -4442,7 +4666,7 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
     const billSel = $('billModeSel');
     if (billSel) billSel.addEventListener('change', () => setBillingMode(companyId, billSel.value, billSel));
     wireFulfilment(companyId);
-    if (mayRun('creatives')) loadStudio(companyId);
+    if (mayRun('creatives')) { loadStudio(companyId); loadLanding(companyId); }
     const introBtn = $('detailBody').querySelector('[data-intro-toggle]');
     if (introBtn) introBtn.addEventListener('click', () => markIntroDone(companyId, !cache.intro_email_sent, introBtn));
     const introSendBtn = $('detailBody').querySelector('[data-intro-send]');
