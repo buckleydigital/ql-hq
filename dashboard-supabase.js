@@ -8658,7 +8658,11 @@ async function loadPplTransactions(more) {
   const weekStart = new Date(); weekStart.setHours(0, 0, 0, 0); weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7));
   const monthStart = new Date(); monthStart.setHours(0, 0, 0, 0); monthStart.setDate(1);
   const sum = (from) => paid.filter((t) => !from || new Date(t.date) >= from).reduce((a, t) => a + net(t), 0);
-  const leadsPaid = pplTxRows.filter((t) => ['succeeded', 'partly_refunded', 'credit', 'over_cap'].includes(t.status)).length;
+  // A lead is a card charge for a delivered lead, or a lead covered by a
+  // credit or over the limit. The checkout payment and payments for the next
+  // lead in advance aren't leads themselves (the lead they pay for is counted
+  // when it arrives, as 'credit').
+  const leadsPaid = pplTxRows.filter((t) => (t.lead_id && ['succeeded', 'partly_refunded'].includes(t.status)) || ['credit', 'over_cap'].includes(t.status)).length;
 
   const st = (t) => ({
     succeeded: '<span class="pb-st ok">Paid</span>', refunded: '<span class="pb-st ref">Refunded</span>',
