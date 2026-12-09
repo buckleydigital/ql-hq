@@ -1130,7 +1130,7 @@ const PAGE_META = {
   "integrations":     ["Integrations",      "API keys, webhooks, and external connections."],
   "reviews":          ["Reviews",           "Manage Google review requests for closed deals."],
   "billing":          ["Billing",           "Your management plan and payment details."],
-  "buy-leads":        ["Buy Leads",          "Choose your trade, area and weekly limit. Pay for each lead as it arrives."],
+  "buy-leads":        ["Buy Leads",          "Choose your trade, area and weekly limit. Your next lead is always paid in advance."],
 };
 
 // Lead pack orders can be paused with platform_settings.ppl_orders_paused in
@@ -8494,10 +8494,17 @@ async function loadPaygPanel() {
   const fmt = v => new Intl.NumberFormat('en-AU', { style: 'currency', currency: 'AUD' }).format(v);
   const failed = s.billing_status === 'payment_failed';
   const card = s.card ? `${s.card.brand.toUpperCase()} ending ${blEsc(s.card.last4)}` : 'Card on file';
+  paygState = { credits: s.lead_credits || 0, prepay: !!s.next_lead_prepaid, stopping: !!s.stop_requested_at };
+  const stopping = !!s.stop_requested_at;
+  const allStopped = stopping && s.orders.every(o => o.status === 'paused' && o.paused_reason === 'stopped');
+  const credits = s.lead_credits || 0;
+  const creditNote = credits <= 0 ? ''
+    : s.next_lead_prepaid ? ` · <span style="color:#16a34a">Next lead paid ✓</span>${credits > 1 ? ` (${credits} leads to come)` : ''}`
+    : ` · ${credits} free lead${credits === 1 ? '' : 's'} to come`;
 
   const rows = s.orders.map(o => {
     const paused = o.status === 'paused';
-    const why = o.paused_reason === 'payment_failed' ? 'Paused: card payment failed' : 'Paused';
+    const why = o.paused_reason === 'payment_failed' ? 'Paused: card payment failed' : o.paused_reason === 'stopped' ? 'Stopped' : 'Paused';
     const badge = paused
       ? `<span style="font-size:10px;font-weight:600;padding:2px 8px;border-radius:10px;background:#f59e0b22;color:#d97706;text-transform:uppercase">${why}</span>`
       : `<span style="font-size:10px;font-weight:600;padding:2px 8px;border-radius:10px;background:#22c55e22;color:#16a34a;text-transform:uppercase">Active</span>`;
@@ -8512,30 +8519,38 @@ async function loadPaygPanel() {
           <button class="btn2" type="button" style="font-size:12px;padding:6px 12px" onclick="paygSetCap('${o.id}', ${o.weekly_cap})">Change limit</button>
           ${paused
             ? `<button class="btn2" type="button" style="font-size:12px;padding:6px 12px" onclick="paygResume('${o.id}', ${failed ? Number(o.price_per_lead) || 0 : 0})">Resume</button>`
-            : `<button class="btn" type="button" style="font-size:12px;padding:6px 12px" onclick="paygPause('${o.id}')">Pause</button>`}
+            : stopping ? '' : `<button class="btn" type="button" style="font-size:12px;padding:6px 12px" onclick="paygPause('${o.id}')">Pause</button>`}
         </div>
       </div>
     </div>`;
   }).join('');
 
   const charges = (s.charges || []).slice(0, 10).map(c => {
-    const label = { paid: fmt(c.amount_inc_gst), credit: 'Free (credit)', over_cap: 'Free (over limit)', pending: 'Charging…', failed: 'Failed' }[c.status] || c.status;
+    const label = c.kind === 'prepay'
+      ? ({ paid: `${fmt(c.amount_inc_gst)} · next lead, paid in advance`, pending: 'Paying for your next lead…', failed: 'Next lead payment failed', refunded: `${fmt(c.amount_inc_gst)} refunded` }[c.status] || c.status)
+      : ({ paid: fmt(c.amount_inc_gst), credit: 'Lead (covered by credit)', over_cap: 'Free (over limit)', pending: 'Charging…', failed: 'Failed', refunded: 'Refunded' }[c.status] || c.status);
     return `<div style="display:flex;justify-content:space-between;gap:10px;font-size:12px;padding:4px 0;border-bottom:1px solid var(--border)"><span style="color:var(--muted)">${new Date(c.created_at).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</span><span style="color:${c.status === 'failed' ? '#ef4444' : 'var(--text,var(--ink))'}">${label}</span></div>`;
   }).join('');
 
   el.innerHTML = `<div style="margin-bottom:18px">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px">
-      <div><strong style="font-size:15px">Pay as you go</strong><div style="font-size:12px;color:var(--muted)">${card}${s.lead_credits > 0 ? ` · ${s.lead_credits} free lead${s.lead_credits === 1 ? '' : 's'} to come` : ''}</div></div>
-      <button class="btn2" type="button" style="font-size:12px;padding:6px 12px" onclick="pplCardSetup(this)">${s.card ? 'Change card' : 'Add card'}</button>
+      <div><strong style="font-size:15px">Pay as you go</strong><div style="font-size:12px;color:var(--muted)">${card}${creditNote}</div></div>
+      <div style="display:flex;gap:8px">
+        <button class="btn2" type="button" style="font-size:12px;padding:6px 12px" onclick="pplCardSetup(this)">${s.card ? 'Change card' : 'Add card'}</button>
+        ${stopping ? '' : `<button class="btn" type="button" style="font-size:12px;padding:6px 12px" onclick="paygStop()">Stop leads</button>`}
+      </div>
     </div>
+    ${stopping && !allStopped ? `<div style="padding:12px 14px;border-radius:10px;background:rgba(71,151,255,.1);border:1px solid rgba(71,151,255,.35);font-size:13px;margin-bottom:10px">Stopping: the lead you've already paid for is still on its way. Once it's delivered your leads stop and your card won't be charged again. If it hasn't arrived within 14 days, we'll refund it.</div>` : ''}
+    ${allStopped ? `<div style="padding:12px 14px;border-radius:10px;background:var(--border);font-size:13px;margin-bottom:10px">Your leads are stopped and your card won't be charged. Press Resume on an area to start again.</div>` : ''}
     ${failed ? `<div style="padding:12px 14px;border-radius:10px;background:#fdecea;border:1px solid #f5c6cb;color:#7f1d1d;font-size:13px;margin-bottom:10px">Your last card payment failed, so your leads are paused. Update your card, then press Resume: we'll charge one lead straight away (plus anything owed) to confirm your card works, and that payment covers your next lead.</div>` : ''}
     ${rows}
     ${charges ? `<details style="margin-top:6px"><summary style="font-size:12px;color:var(--muted);cursor:pointer">Recent charges</summary><div style="margin-top:6px">${charges}</div></details>` : ''}
   </div>`;
 }
 
+let paygState = { credits: 0, prepay: false, stopping: false };
 async function paygPause(orderId) {
-  try { await paygCall({ action: 'pause', order_id: orderId }); toast('Paused. No leads or charges until you resume.'); }
+  try { await paygCall({ action: 'pause', order_id: orderId }); toast(paygState.credits > 0 && paygState.prepay ? 'Paused. Your prepaid lead is kept for when you resume.' : 'Paused. No leads or charges until you resume.'); }
   catch (e) { toast(e.message, true); }
   loadPaygPanel();
 }
@@ -8543,6 +8558,8 @@ async function paygResume(orderId, price) {
   if (price > 0) {
     const inc = new Intl.NumberFormat('en-AU', { style: 'currency', currency: 'AUD' }).format(Math.round(price * 110) / 100);
     if (!confirm(`Resuming charges ${inc} (one lead, inc GST) to your card now, to confirm it works. That payment covers your next lead. Continue?`)) return;
+  } else if (paygState.prepay && paygState.credits <= 0) {
+    if (!confirm('Resuming pays for your next lead in advance: one lead is charged to your card now, at that area\'s price plus GST. Continue?')) return;
   }
   try { await paygCall({ action: 'resume', order_id: orderId }); toast('Resumed. Leads start again within a few minutes.'); }
   catch (e) { toast(e.message, true); }
@@ -8559,6 +8576,19 @@ async function paygCardPortal() {
   try { const r = await paygCall({ action: 'card_portal' }); window.location.href = r.url; }
   catch (e) { toast(e.message, true); }
 }
+function paygStop() {
+  const msg = paygState.credits > 0
+    ? 'Stop all your leads? The lead you\'ve already paid for will still be delivered, then everything stops and your card won\'t be charged again. If it hasn\'t arrived within 14 days, we\'ll refund it.'
+    : 'Stop all your leads? Your areas stop now and your card won\'t be charged again.';
+  confirmAction(msg, async () => {
+    try {
+      const r = await paygCall({ action: 'stop' });
+      toast(r.prepaid_lead_to_come ? 'Stopping. Your prepaid lead is still on its way, then your leads stop.' : 'Your leads are stopped.');
+    } catch (e) { toast(e.message, true); }
+    loadPaygPanel();
+  }, { okLabel: 'Stop leads', title: 'Stop leads?' });
+}
+window.paygStop = paygStop;
 window.paygPause = paygPause;
 window.paygResume = paygResume;
 window.paygSetCap = paygSetCap;
@@ -8604,7 +8634,9 @@ async function loadPplBilling() {
         <div><b>No card on file</b><span>Add a card to receive and pay for leads.</span></div>
         <div class="pb-act"><button class="btn2" type="button" onclick="pplCardSetup(this)">Add card</button></div>
       </div>`)
-    + (s.lead_credits > 0 ? `<p class="muted" style="font-size:12px;margin-top:10px">${s.lead_credits} free lead${s.lead_credits === 1 ? '' : 's'} still to come before your card is charged again.</p>` : '');
+    + (s.lead_credits > 0 ? `<p class="muted" style="font-size:12px;margin-top:10px">${s.next_lead_prepaid
+        ? `Your next lead is already paid for${s.lead_credits > 1 ? ` (${s.lead_credits} leads to come)` : ''}. When it arrives, we charge this card for the one after it.`
+        : `${s.lead_credits} free lead${s.lead_credits === 1 ? '' : 's'} still to come before your card is charged again.`}</p>` : '');
 
   txEl.innerHTML = '<div class="muted" style="font-size:13px">Loading…</div>';
   await loadPplTransactions(false);
@@ -8631,7 +8663,7 @@ async function loadPplTransactions(more) {
   const st = (t) => ({
     succeeded: '<span class="pb-st ok">Paid</span>', refunded: '<span class="pb-st ref">Refunded</span>',
     partly_refunded: '<span class="pb-st ref">Part refunded</span>', failed: '<span class="pb-st bad">Failed</span>',
-    pending: '<span class="pb-st bad">Owed</span>', credit: '<span class="pb-st free">Free</span>', over_cap: '<span class="pb-st free">Free</span>',
+    pending: '<span class="pb-st bad">Owed</span>', credit: '<span class="pb-st free">Covered</span>', over_cap: '<span class="pb-st free">Free</span>',
   })[t.status] || `<span class="pb-st">${blEsc(t.status)}</span>`;
 
   const rows = pplTxRows.map((t) => `<tr>
