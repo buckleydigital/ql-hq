@@ -4885,7 +4885,7 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
 
       row.querySelector('.twilio-delete-btn').addEventListener('click', async function () {
         var btn = this;
-        if (!confirm('Delete ' + (n.phone_number || 'this number') + '?\n\nThis removes it from the pool. It does not cancel the number on Telnyx: do that in the Telnyx portal.')) return;
+        if (!confirm('Delete ' + (n.phone_number || 'this number') + '?\n\nThis removes it from the pool. It does not cancel the number on Crazytel: do that in the Crazytel portal.')) return;
         btn.disabled = true; btn.textContent = 'Deleting…';
         try {
           var res = await callEdge({ action: 'delete_twilio_number', number_id: n.id });
