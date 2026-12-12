@@ -363,6 +363,9 @@ textarea{min-height:100px;resize:vertical}
 /* ── AI Settings Section ────────────────────────── */
 .settings-section{margin-bottom:24px}
 .settings-section-title{font-size:13px;font-weight:600;color:var(--text);margin-bottom:12px;padding-bottom:8px;border-bottom:1px solid var(--border)}
+.bp-day{display:grid;grid-template-columns:170px 1fr auto 1fr;gap:10px;align-items:center}
+.bp-day select:disabled{opacity:.4}
+@media(max-width:640px){.bp-day{grid-template-columns:1fr auto 1fr}.bp-day .check-row{grid-column:1/-1}}
 .settings-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
 .settings-grid-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
 .settings-full{grid-column:1/-1}
@@ -1687,6 +1690,42 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
             <section class="panel"><div class="panel-h"><div><h2>Custom Lead Fields</h2><p>Adding a field updates the Supabase schema used by lead records.</p></div></div><div class="panel-b"><div id="settingsCustomFields"></div><div class="actions" style="margin-top:14px"><button id="openCustomFieldModalSettings" class="btn" type="button">Create Custom Field</button></div></div></section>
           </div>
         </div>
+        <!-- Jobs & availability (companies.booking_profile; set at onboarding) -->
+        <section class="panel" id="bookingProfilePanel" style="margin-top:24px">
+          <div class="panel-h"><div><h2>Jobs &amp; Availability</h2><p>The jobs you want, your minimum job size, typical prices and the times we can book site visits into. Change them any time; we use what's saved here.</p></div></div>
+          <div class="panel-b">
+            <form id="bookingProfileForm" class="stack">
+              <div class="settings-grid">
+                <div class="field">
+                  <label for="bpPlan">Plan</label>
+                  <select id="bpPlan"><option value="">Not set</option><option value="booked">Booked (we book site visits for you)</option><option value="leads">Lead plan (leads sent to your team)</option></select>
+                </div>
+                <div class="field">
+                  <label for="bpMinJob">Minimum Job Size</label>
+                  <input id="bpMinJob" type="text" maxlength="120" placeholder="e.g. $8,000">
+                </div>
+                <div class="field settings-full">
+                  <label for="bpJobTypes">Job Types You Want</label>
+                  <textarea id="bpJobTypes" rows="2" maxlength="1000" placeholder="e.g. Full re-roofs and tile-to-Colorbond conversions. No small repairs."></textarea>
+                </div>
+                <div class="field settings-full">
+                  <label for="bpPrices">Typical Price Ranges</label>
+                  <textarea id="bpPrices" rows="2" maxlength="1000" placeholder="e.g. Re-roofs $15k-$35k, restorations $6k-$12k"></textarea>
+                </div>
+              </div>
+              <div class="field">
+                <label>Available Calendar Times</label>
+                <span class="field-hint" id="bpAvHint">Required for the Booked plan: we only book site visits into these times. Switch a day off to stop bookings that day.</span>
+                <div id="bpAvailability" class="stack" style="gap:8px;margin-top:6px"></div>
+              </div>
+              <div class="field">
+                <label for="bpAvNotes">Availability Notes</label>
+                <input id="bpAvNotes" type="text" maxlength="1000" placeholder="e.g. No visits on public holidays. Allow 1 hour per visit.">
+              </div>
+              <div class="actions" style="display:flex;align-items:center;gap:12px"><button class="btn2" type="submit">Save Jobs &amp; Availability</button><span id="bpUpdated" class="form-note"></span></div>
+            </form>
+          </div>
+        </section>
         <!-- AI Data Sharing -->
         <section class="panel" style="margin-top:24px">
           <div class="panel-h"><div><h2>AI Data Sharing</h2><p>Your anonymised AI engagement data helps power the benchmarks in AI Insights. No individual business is ever identifiable - only statistical averages across multiple businesses are shown, and closed deals or job values are never used.</p></div></div>

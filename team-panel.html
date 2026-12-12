@@ -4402,6 +4402,7 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
     if (!base.ok) { $('detailBody').innerHTML = `<div class="card empty">${esc(base.data.error || 'Could not load client.')}</div>`; return; }
     const extra = {
       profile: (dfy.ok && dfy.data.profile) || {},
+      booking: (dfy.ok && dfy.data.booking) || {},
       links: (links.ok && links.data.links) || [],
     };
     renderDetail(companyId, base.data, extra);
@@ -4556,11 +4557,30 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
     const dfyList = (v) => Array.isArray(v)
       ? v.map(x => x && typeof x === 'object' ? [x.label || x.name || '', x.radius_km ? x.radius_km + 'km' : ''].filter(Boolean).join(' ') : String(x)).filter(Boolean).join(' · ')
       : '';
-    const DFY_KNOWN = ['first_name','last_name','company','email','phone','industry','service_location','service_radius','service_areas','service_coverage','max_daily_spend','products_brands','special_offers','additional_info','provide_assets','lead_delivery_methods','delivery_phone','delivery_email','use_crm','meta_access','service_area','onboarding','campaign_prefs','purchase','stripe_session_id','ad_account_id'];
+    const DFY_KNOWN = ['first_name','last_name','company','email','phone','industry','service_location','service_radius','service_areas','service_coverage','max_daily_spend','products_brands','special_offers','additional_info','provide_assets','lead_delivery_methods','delivery_phone','delivery_email','use_crm','meta_access','service_area','onboarding','campaign_prefs','purchase','stripe_session_id','ad_account_id','service_plan','booking'];
     const DFY_LABEL = (k) => k.replace(/_/g, ' ').replace(/^./, ch => ch.toUpperCase());
     const otherKeys = Object.keys(p).filter(k => !DFY_KNOWN.includes(k) && p[k] != null && p[k] !== '' && typeof p[k] !== 'object');
     const purchase = p.purchase && typeof p.purchase === 'object' ? p.purchase : null;
     const hasForm = ['industry','service_location','special_offers','products_brands','additional_info','first_name'].some(k => p[k]);
+    // Jobs and availability: companies.booking_profile, which the client edits
+    // in QuoteLeadsHQ (General Settings), so this always shows their latest.
+    const bk = extra.booking && typeof extra.booking === 'object' ? extra.booking : {};
+    const BK_DAYS = [['mon','Mon'],['tue','Tue'],['wed','Wed'],['thu','Thu'],['fri','Fri'],['sat','Sat'],['sun','Sun']];
+    const bkTime = (t) => { const [h, m] = String(t).split(':').map(Number); return ((h + 11) % 12 + 1) + (m ? ':' + String(m).padStart(2, '0') : '') + (h < 12 ? 'am' : 'pm'); };
+    const bkAv = bk.availability && typeof bk.availability === 'object' ? bk.availability : {};
+    const bkDays = BK_DAYS.filter(([k]) => bkAv[k]).map(([k, l]) => `${l} ${bkTime(bkAv[k].start)}-${bkTime(bkAv[k].end)}`);
+    const bkRo = (label, v, warn) => `<div class="dfyf">${esc(label)}<div class="dfy-ro"${!v && warn ? ' style="color:#f87171"' : ''}>${v ? esc(v) : (warn ? 'Missing' : '-')}</div></div>`;
+    const isBooked = bk.plan === 'booked';
+    const bookingHtml = `
+      <div class="sec-title">Jobs &amp; availability <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:400">· the client keeps this up to date in QuoteLeadsHQ${bk.updated_at ? ' · updated ' + esc(fmtDate(bk.updated_at)) : ''}</span></div>
+      <div class="dfy-grid">
+        ${bkRo('Plan', bk.plan === 'booked' ? 'Booked' : bk.plan === 'leads' ? 'Lead plan' : '')}
+        ${bkRo('Minimum job size', bk.min_job_size, isBooked)}
+      </div>
+      ${bkRo('Job types', bk.job_types, true)}
+      ${bkRo('Typical price ranges', bk.price_ranges, isBooked)}
+      ${bkRo('Available calendar times', bkDays.join(' · '), isBooked)}
+      ${bk.availability_notes ? bkRo('Availability notes', bk.availability_notes) : ''}`;
     const dfyHtml = `
       <div class="muted" style="font-size:12px;margin:-4px 0 12px">${hasForm ? 'From their onboarding form. ' : 'No onboarding form on file yet: fill in what you know. '}Their ads are written from everything here, so keep it accurate.</div>
       <div class="dfy-grid">
@@ -4569,6 +4589,7 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
         ${dfyField('service_radius', 'Service radius', false, 'e.g. 50km')}
         ${dfyField('max_daily_spend', 'Max daily ad spend', false, 'e.g. $50/day')}
       </div>
+      ${bookingHtml}
       ${dfyList(p.service_areas) ? `<div class="dfyf">Service areas (from the map)<div class="dfy-ro">${esc(dfyList(p.service_areas))}</div></div>` : ''}
       ${p.service_coverage ? dfyField('service_coverage', 'Coverage') : ''}
       ${dfyField('products_brands', 'Products and brands they install', true, 'Brands, product types…')}

@@ -633,6 +633,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   // ── Settings ──────────────────────────────────────────────────────────────
   document.getElementById("companyProfileForm")?.addEventListener("submit", handleCompanyProfileSave);
+  document.getElementById("bookingProfileForm")?.addEventListener("submit", handleBookingProfileSave);
   document.getElementById("passwordForm")?.addEventListener("submit", handlePasswordChange);
   document.getElementById("settingsCompanyLogo")?.addEventListener("change", handleLogoFileChange);
   document.getElementById("removeLogoBtn")?.addEventListener("click", handleRemoveLogo);
@@ -3846,6 +3847,7 @@ async function loadSettings() {
     await loadCustomFields();
     renderSettingsCustomFields();
     loadLeadRoutingUI(company?.settings || {});
+    loadBookingProfileUI(company?.booking_profile || {});
 
     // Load service areas with lock state + latest request (any status). Taking
     // the most recent row (not maybeSingle on pending) avoids an error if a
@@ -4417,6 +4419,77 @@ async function cancelPplOrder(orderId) {
   });
 }
 window.cancelPplOrder = cancelPplOrder;
+
+// ─── Jobs & availability (companies.booking_profile) ─────────────────────────
+// Set by the onboarding form; the client keeps it current here. The team reads
+// it to know which jobs to book, at what size and price, and when. A day left
+// off means no site visits that day.
+const BP_DAYS = [["mon", "Monday"], ["tue", "Tuesday"], ["wed", "Wednesday"], ["thu", "Thursday"], ["fri", "Friday"], ["sat", "Saturday"], ["sun", "Sunday"]];
+function bpTimeOptions() {
+  let o = "";
+  for (let h = 6; h <= 20; h++) for (const m of [0, 30]) {
+    if (h === 20 && m) continue;
+    const v = String(h).padStart(2, "0") + ":" + (m ? "30" : "00");
+    o += `<option value="${v}">${((h + 11) % 12) + 1}:${m ? "30" : "00"}${h < 12 ? "am" : "pm"}</option>`;
+  }
+  return o;
+}
+function loadBookingProfileUI(bp) {
+  bp = bp && typeof bp === "object" ? bp : {};
+  const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ""; };
+  set("bpPlan", bp.plan); set("bpMinJob", bp.min_job_size); set("bpJobTypes", bp.job_types);
+  set("bpPrices", bp.price_ranges); set("bpAvNotes", bp.availability_notes);
+  const wrap = document.getElementById("bpAvailability");
+  if (!wrap) return;
+  const av = bp.availability && typeof bp.availability === "object" ? bp.availability : {};
+  const opts = bpTimeOptions();
+  wrap.innerHTML = BP_DAYS.map(([k, label]) => `
+    <div class="bp-day" data-day="${k}">
+      <label class="check-row"><input type="checkbox" ${av[k] ? "checked" : ""}><span>${label}</span></label>
+      <select class="bp-s" ${av[k] ? "" : "disabled"}>${opts}</select><span class="form-note">to</span><select class="bp-e" ${av[k] ? "" : "disabled"}>${opts}</select>
+    </div>`).join("");
+  wrap.querySelectorAll(".bp-day").forEach((row) => {
+    const w = av[row.dataset.day];
+    const cb = row.querySelector("input"), s = row.querySelector(".bp-s"), e = row.querySelector(".bp-e");
+    s.value = w?.start || "08:00"; e.value = w?.end || "16:00";
+    cb.addEventListener("change", () => { s.disabled = e.disabled = !cb.checked; });
+  });
+  const upd = document.getElementById("bpUpdated");
+  if (upd) upd.textContent = bp.updated_at ? "Last updated " + new Date(bp.updated_at).toLocaleString("en-AU", { dateStyle: "medium", timeStyle: "short" }) : "";
+}
+async function handleBookingProfileSave(e) {
+  e.preventDefault();
+  if (!currentCompanyId) { toast("Unable to save: no company is associated with your account.", true); return; }
+  const availability = {};
+  let bad = "";
+  document.querySelectorAll("#bpAvailability .bp-day").forEach((row) => {
+    if (!row.querySelector("input").checked) return;
+    const start = row.querySelector(".bp-s").value, end = row.querySelector(".bp-e").value;
+    if (end <= start) { bad = row.querySelector("span").textContent; return; }
+    availability[row.dataset.day] = { start, end };
+  });
+  if (bad) { toast(`${bad}: the finish time needs to be after the start time.`, true); return; }
+  const val = (id) => (document.getElementById(id)?.value || "").trim();
+  const plan = val("bpPlan");
+  if (plan === "booked" && (!val("bpMinJob") || !val("bpPrices"))) {
+    toast("The Booked plan needs your minimum job size and typical price ranges.", true); return;
+  }
+  const booking_profile = {
+    plan: plan || null,
+    job_types: val("bpJobTypes"),
+    min_job_size: val("bpMinJob"),
+    price_ranges: val("bpPrices"),
+    availability,
+    availability_notes: val("bpAvNotes"),
+    updated_at: new Date().toISOString(),
+  };
+  const { error } = await sb.from("companies").update({ booking_profile }).eq("id", currentCompanyId);
+  if (error) { toast("Failed to save: " + error.message, true); return; }
+  loadBookingProfileUI(booking_profile);
+  toast(plan === "booked" && !Object.keys(availability).length
+    ? "Saved. Add your calendar times so we can book site visits."
+    : "Jobs and availability saved.");
+}
 
 async function handleCompanyProfileSave(e) {
   e.preventDefault();
