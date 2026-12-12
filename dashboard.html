@@ -1692,17 +1692,21 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
         </div>
         <!-- Jobs & availability (companies.booking_profile; set at onboarding) -->
         <section class="panel" id="bookingProfilePanel" style="margin-top:24px">
-          <div class="panel-h"><div><h2>Jobs &amp; Availability</h2><p>The jobs you want, your minimum job size, typical prices and the times we can book site visits into. Change them any time; we use what's saved here.</p></div></div>
+          <div class="panel-h"><div><h2>Jobs &amp; Availability</h2><p>The jobs you want, your minimum job size, typical prices, what we book and the times we can book appointments into. Change them any time; we use what's saved here.</p></div></div>
           <div class="panel-b">
             <form id="bookingProfileForm" class="stack">
               <div class="settings-grid">
                 <div class="field">
                   <label for="bpPlan">Plan</label>
-                  <select id="bpPlan"><option value="">Not set</option><option value="booked">Booked (we book site visits for you)</option><option value="leads">Lead plan (leads sent to your team)</option></select>
+                  <select id="bpPlan"><option value="">Not set</option><option value="booked">Booked (we book appointments for you)</option><option value="leads">Lead plan (leads sent to your team)</option></select>
                 </div>
                 <div class="field">
                   <label for="bpMinJob">Minimum Job Size</label>
                   <input id="bpMinJob" type="text" maxlength="120" placeholder="e.g. $8,000">
+                </div>
+                <div class="field settings-full">
+                  <label for="bpApptType">What We Book</label>
+                  <select id="bpApptType"><option value="">Not set</option><option value="site_visit">Onsite quote (site visit)</option><option value="phone_call">Phone discovery call first</option></select>
                 </div>
                 <div class="field settings-full">
                   <label for="bpJobTypes">Job Types You Want</label>
@@ -1715,7 +1719,7 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
               </div>
               <div class="field">
                 <label>Available Calendar Times</label>
-                <span class="field-hint" id="bpAvHint">Required for the Booked plan: we only book site visits into these times. Switch a day off to stop bookings that day.</span>
+                <span class="field-hint" id="bpAvHint">Required for the Booked plan: we only book appointments into these times. Switch a day off to stop bookings that day.</span>
                 <div id="bpAvailability" class="stack" style="gap:8px;margin-top:6px"></div>
               </div>
               <div class="field">

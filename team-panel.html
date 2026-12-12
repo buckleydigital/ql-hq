@@ -4577,6 +4577,7 @@ select:not([multiple]):not([size]){-webkit-appearance:none;appearance:none;paddi
         ${bkRo('Plan', bk.plan === 'booked' ? 'Booked' : bk.plan === 'leads' ? 'Lead plan' : '')}
         ${bkRo('Minimum job size', bk.min_job_size, isBooked)}
       </div>
+      ${bkRo('Appointment type', bk.appointment_type === 'phone_call' ? 'Phone discovery call first' : bk.appointment_type === 'site_visit' ? 'Onsite quote (site visit)' : '', isBooked)}
       ${bkRo('Job types', bk.job_types, true)}
       ${bkRo('Typical price ranges', bk.price_ranges, isBooked)}
       ${bkRo('Available calendar times', bkDays.join(' · '), isBooked)}

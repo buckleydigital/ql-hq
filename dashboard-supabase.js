@@ -4422,8 +4422,8 @@ window.cancelPplOrder = cancelPplOrder;
 
 // ─── Jobs & availability (companies.booking_profile) ─────────────────────────
 // Set by the onboarding form; the client keeps it current here. The team reads
-// it to know which jobs to book, at what size and price, and when. A day left
-// off means no site visits that day.
+// it to know what to book (site visit or phone call), which jobs, at what size
+// and price, and when. A day left off means no bookings that day.
 const BP_DAYS = [["mon", "Monday"], ["tue", "Tuesday"], ["wed", "Wednesday"], ["thu", "Thursday"], ["fri", "Friday"], ["sat", "Saturday"], ["sun", "Sunday"]];
 function bpTimeOptions() {
   let o = "";
@@ -4438,7 +4438,7 @@ function loadBookingProfileUI(bp) {
   bp = bp && typeof bp === "object" ? bp : {};
   const set = (id, v) => { const el = document.getElementById(id); if (el) el.value = v || ""; };
   set("bpPlan", bp.plan); set("bpMinJob", bp.min_job_size); set("bpJobTypes", bp.job_types);
-  set("bpPrices", bp.price_ranges); set("bpAvNotes", bp.availability_notes);
+  set("bpPrices", bp.price_ranges); set("bpAvNotes", bp.availability_notes); set("bpApptType", bp.appointment_type);
   const wrap = document.getElementById("bpAvailability");
   if (!wrap) return;
   const av = bp.availability && typeof bp.availability === "object" ? bp.availability : {};
@@ -4476,6 +4476,7 @@ async function handleBookingProfileSave(e) {
   }
   const booking_profile = {
     plan: plan || null,
+    appointment_type: val("bpApptType"),
     job_types: val("bpJobTypes"),
     min_job_size: val("bpMinJob"),
     price_ranges: val("bpPrices"),
@@ -4487,7 +4488,7 @@ async function handleBookingProfileSave(e) {
   if (error) { toast("Failed to save: " + error.message, true); return; }
   loadBookingProfileUI(booking_profile);
   toast(plan === "booked" && !Object.keys(availability).length
-    ? "Saved. Add your calendar times so we can book site visits."
+    ? "Saved. Add your calendar times so we can book appointments."
     : "Jobs and availability saved.");
 }
 
